@@ -1,0 +1,2804 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>영토 쟁탈전 - 8대 땅 전략 게임</title>
+  <!-- Tailwind CSS 로드 -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Tone.js 효과음 라이브러리 (외부 오디오 URL 없이 신스 사운드 생성) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <!-- 가독성 높은 한글 및 숫자 폰트 로드 -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700;900&family=Outfit:wght@500;700;800;900&display=swap" rel="stylesheet">
+
+  <style>
+    /* 기본 폰트 및 보드게임 배경 질감 설정 */
+    :root {
+      --bg-base: #f3efe6;
+      --bg-card: #fffdf9;
+      --ink-main: #1e293b;
+      --ink-sub: #64748b;
+      --border-soft: #dfd8ca;
+      --accent-gold: #d97706;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      font-family: 'Noto Sans KR', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: var(--bg-base);
+      background-image:
+        radial-gradient(rgba(100, 90, 72, 0.14) 1px, transparent 1px),
+        linear-gradient(180deg, rgba(255, 253, 249, 0.6) 0%, rgba(235, 228, 214, 0.4) 100%);
+      background-size: 24px 24px, 100% 100%;
+      color: var(--ink-main);
+      margin: 0;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    .font-num {
+      font-family: 'Outfit', 'Noto Sans KR', sans-serif;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* 보드게임 카드 입체감 */
+    .board-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-soft);
+      box-shadow: 0 4px 14px rgba(30, 41, 59, 0.06), 0 1px 2px rgba(30, 41, 59, 0.04);
+    }
+
+    .board-card-strong {
+      background: var(--bg-card);
+      border: 1.5px solid #d5ccb8;
+      box-shadow: 0 12px 30px rgba(30, 41, 59, 0.1), 0 2px 6px rgba(30, 41, 59, 0.06);
+    }
+
+    /* 터치 친화적인 보드게임 스타일 버튼 */
+    .game-btn {
+      transition: transform 0.12s ease, box-shadow 0.12s ease, filter 0.12s ease;
+      user-select: none;
+    }
+    .game-btn:hover:not(:disabled) {
+      filter: brightness(1.03);
+    }
+    .game-btn:active:not(:disabled) {
+      transform: translateY(2px) scale(0.985);
+    }
+    .game-btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .game-btn-primary {
+      background: linear-gradient(180deg, #2d3e57 0%, #1e293b 100%);
+      color: #ffffff;
+      box-shadow: 0 4px 0 #0f172a, 0 8px 18px rgba(15, 23, 42, 0.22);
+    }
+    .game-btn-primary:active:not(:disabled) {
+      box-shadow: 0 2px 0 #0f172a, 0 4px 10px rgba(15, 23, 42, 0.2);
+    }
+
+    .game-btn-gold {
+      background: linear-gradient(180deg, #f59e0b 0%, #d97706 100%);
+      color: #ffffff;
+      box-shadow: 0 4px 0 #92400e, 0 8px 18px rgba(217, 119, 6, 0.28);
+    }
+    .game-btn-gold:active:not(:disabled) {
+      box-shadow: 0 2px 0 #92400e, 0 4px 10px rgba(217, 119, 6, 0.2);
+    }
+
+    .game-btn-emerald {
+      background: linear-gradient(180deg, #10b981 0%, #059669 100%);
+      color: #ffffff;
+      box-shadow: 0 4px 0 #065f46, 0 8px 18px rgba(5, 150, 105, 0.25);
+    }
+    .game-btn-emerald:active:not(:disabled) {
+      box-shadow: 0 2px 0 #065f46, 0 4px 10px rgba(5, 150, 105, 0.2);
+    }
+
+    /* 화면 전환 및 공개 애니메이션 */
+    @keyframes fadeSlideUp {
+      from { opacity: 0; transform: translateY(14px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .anim-enter {
+      animation: fadeSlideUp 0.32s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    @keyframes popBounce {
+      0% { transform: scale(0.82); opacity: 0; }
+      65% { transform: scale(1.06); opacity: 1; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    .anim-pop {
+      animation: popBounce 0.38s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    @keyframes barGrow {
+      from { transform: scaleX(0); }
+      to { transform: scaleX(1); }
+    }
+    .anim-bar {
+      transform-origin: left center;
+      animation: barGrow 0.45s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    @keyframes pulseRing {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(217, 119, 6, 0.45); }
+      50% { box-shadow: 0 0 0 8px rgba(217, 119, 6, 0); }
+    }
+    .anim-pulse-gold {
+      animation: pulseRing 2s ease-in-out infinite;
+    }
+
+    /* 숫자 입력 화살표 제거 */
+    input[type="number"]::-webkit-inner-spin-button,
+    input[type="number"]::-webkit-outer-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+    input[type="number"] {
+      -moz-appearance: textfield;
+    }
+
+    /* 커스텀 슬라이더 */
+    input[type="range"] {
+      accent-color: #1e293b;
+    }
+
+    /* 꽃가루 캔버스 (최종 우승 화면) */
+    #confetti-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 40;
+    }
+  </style>
+</head>
+<body class="flex flex-col min-h-screen">
+
+  <!-- 최종 우승 축하용 꽃가루 캔버스 -->
+  <canvas id="confetti-canvas" class="hidden"></canvas>
+
+  <!-- 상단 고정 네비게이션 바 -->
+  <header class="sticky top-0 z-30 bg-[#f3efe6]/90 backdrop-blur-md border-b border-[#dfd8ca]">
+    <div class="max-w-6xl mx-auto px-3 sm:px-5 h-14 flex items-center justify-between gap-2">
+      <!-- 로고 및 현재 턴 배지 -->
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-slate-800 to-slate-700 text-amber-400 flex items-center justify-center shadow-sm shrink-0">
+          <!-- 왕관/방패 엠블럼 SVG -->
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M5 16L3 5l5.5 5L12 4l3.5 6L21 5l-2 11H5zm14 3c0 .6-.4 1-1 1H6c-.6 0-1-.4-1-1v-1h14v1z"/>
+          </svg>
+        </div>
+        <div class="min-w-0">
+          <div class="font-extrabold text-slate-900 text-sm sm:text-base leading-tight truncate">영토 쟁탈전</div>
+          <div id="header-subtitle" class="text-[11px] font-medium text-slate-500 truncate">4~5인 전략 땅따먹기</div>
+        </div>
+        <span id="turn-badge" class="hidden ml-1 px-2.5 py-1 rounded-full bg-amber-100 text-amber-800 border border-amber-300 text-xs font-bold font-num shrink-0">
+          1 / 5 턴
+        </span>
+      </div>
+
+      <!-- 우측 유틸리티 버튼들 -->
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button id="btn-rules" type="button" class="game-btn px-2.5 py-1.5 rounded-xl bg-white border border-[#dfd8ca] text-slate-700 text-xs font-bold flex items-center gap-1 shadow-sm" title="게임 규칙">
+          <svg class="w-4 h-4 text-amber-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/>
+          </svg>
+          <span class="hidden sm:inline">규칙</span>
+        </button>
+
+        <button id="btn-history" type="button" class="hidden game-btn px-2.5 py-1.5 rounded-xl bg-white border border-[#dfd8ca] text-slate-700 text-xs font-bold flex items-center gap-1 shadow-sm" title="턴별 기록">
+          <svg class="w-4 h-4 text-slate-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 8v4l3 3"/><circle cx="12" cy="12" r="9"/>
+          </svg>
+          <span class="hidden sm:inline">기록</span>
+        </button>
+
+        <button id="btn-sound" type="button" class="game-btn p-2 rounded-xl bg-white border border-[#dfd8ca] text-slate-700 shadow-sm" title="효과음 켜기/끄기">
+          <!-- 사운드 ON 아이콘 -->
+          <svg id="icon-sound-on" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>
+          </svg>
+          <!-- 사운드 OFF 아이콘 -->
+          <svg id="icon-sound-off" class="w-4 h-4 hidden text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/>
+          </svg>
+        </button>
+
+        <button id="btn-home" type="button" class="hidden game-btn px-2.5 py-1.5 rounded-xl bg-white border border-[#dfd8ca] text-rose-600 text-xs font-bold flex items-center gap-1 shadow-sm" title="처음으로">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/>
+          </svg>
+          <span class="hidden sm:inline">로비</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- 메인 앱 컨텐츠 컨테이너 -->
+  <main id="app-root" class="flex-1 w-full max-w-6xl mx-auto px-3 sm:px-5 py-4 sm:py-6"></main>
+
+  <!-- 모달: 규칙 안내 -->
+  <div id="modal-rules" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs">
+    <div class="board-card-strong rounded-3xl w-full max-w-lg max-h-[88vh] flex flex-col overflow-hidden anim-pop">
+      <div class="px-5 py-4 border-b border-[#dfd8ca] flex items-center justify-between bg-[#faf7f1]">
+        <h2 class="text-lg font-extrabold text-slate-900 flex items-center gap-2">
+          <span class="w-7 h-7 rounded-lg bg-amber-100 text-amber-700 flex items-center justify-center text-sm">📜</span>
+          게임 규칙 안내
+        </h2>
+        <button id="close-rules" type="button" class="p-2 rounded-xl hover:bg-slate-200/70 text-slate-500">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div class="p-5 overflow-y-auto space-y-4 text-sm text-slate-700 leading-relaxed">
+        <div class="p-3.5 rounded-2xl bg-amber-50 border border-amber-200">
+          <div class="font-bold text-amber-900 mb-1">🎯 핵심 목표</div>
+          <p>방장이 정한 턴 동안 <strong>8개의 땅</strong>에 병력을 비밀리에 배치해 <strong>누적 획득 땅 수</strong>가 가장 많은 플레이어가 승리합니다! 동률이면 <strong>최종 병력 수</strong>가 많은 사람이 이깁니다.</p>
+        </div>
+
+        <ul class="space-y-3">
+          <li class="flex gap-2.5">
+            <span class="w-6 h-6 rounded-full bg-slate-800 text-white font-num text-xs font-bold flex items-center justify-center shrink-0 mt-0.5">1</span>
+            <div><strong>병력 배치 (초기 100명):</strong> 매 턴 8개의 땅에 원하는 만큼 병력을 나눕니다. <strong>다 배치하지 않고 예비 병력으로 남겨두어도 됩니다!</strong></div>
+          </li>
+          <li class="flex gap-2.5">
+            <span class="w-6 h-6 rounded-full bg-slate-800 text-white font-num text-xs font-bold flex items-center justify-center shrink-0 mt-0.5">2</span>
+            <div>
+              <strong>땅 점령 및 전투 계산:</strong> 한 땅에 병력을 <strong>가장 많이 배치한 1명</strong>이 땅을 획득합니다. 공동 1등(무승부)이면 아무도 얻지 못합니다.
+              <div class="mt-1.5 p-2.5 rounded-xl bg-slate-100 border border-slate-200 text-xs text-slate-600 space-y-1">
+                <div>• 생존 병력 = <strong>본인 병력 − 상대 병력</strong> (음수는 0명 처리)</div>
+                <div>• 기본(최고 상대 차감): A <strong>30</strong> vs B <strong>20</strong> vs C <strong>10</strong> → A가 땅 획득 &amp; <strong>10명</strong> 생존(30−20), B·C는 <strong>0명</strong></div>
+                <div>• 혼자 배치(무혈 입성): A <strong>15</strong> vs 0 → A가 땅 획득 &amp; <strong>15명</strong> 모두 생존!</div>
+              </div>
+            </div>
+          </li>
+          <li class="flex gap-2.5">
+            <span class="w-6 h-6 rounded-full bg-slate-800 text-white font-num text-xs font-bold flex items-center justify-center shrink-0 mt-0.5">3</span>
+            <div><strong>땅 초기화 &amp; 기록 저장:</strong> 한 턴이 끝나면 획득한 땅 수는 <strong>기록에만 누적</strong>되고, 다음 턴에는 8개 땅이 다시 빈 상태로 초기화됩니다.</div>
+          </li>
+          <li class="flex gap-2.5">
+            <span class="w-6 h-6 rounded-full bg-slate-800 text-white font-num text-xs font-bold flex items-center justify-center shrink-0 mt-0.5">4</span>
+            <div>
+              <strong>매 턴 병력 증원:</strong> 턴 종료 후 남은 병력(예비 + 생존) 기준 <strong>20명당 +10명</strong>을 더 받습니다!
+              <div class="mt-1 text-xs text-slate-500">예) 85명 보유 → 20×4구간 → +40명 증원 → 다음 턴 125명 시작!</div>
+            </div>
+          </li>
+        </ul>
+      </div>
+      <div class="px-5 py-3 border-t border-[#dfd8ca] bg-[#faf7f1]">
+        <button id="ok-rules" type="button" class="game-btn game-btn-primary w-full py-3 rounded-2xl font-bold text-sm">확인했어요</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 모달: 턴별 기록 -->
+  <div id="modal-history" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs">
+    <div class="board-card-strong rounded-3xl w-full max-w-2xl max-h-[88vh] flex flex-col overflow-hidden anim-pop">
+      <div class="px-5 py-4 border-b border-[#dfd8ca] flex items-center justify-between bg-[#faf7f1]">
+        <h2 class="text-lg font-extrabold text-slate-900 flex items-center gap-2">
+          <span class="w-7 h-7 rounded-lg bg-slate-200 text-slate-700 flex items-center justify-center text-sm">📊</span>
+          턴별 전투 및 점수 기록
+        </h2>
+        <button id="close-history" type="button" class="p-2 rounded-xl hover:bg-slate-200/70 text-slate-500">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div id="history-content" class="p-4 sm:p-5 overflow-y-auto space-y-4"></div>
+    </div>
+  </div>
+
+  <!-- 모달: 확인창 (alert/confirm 대체) -->
+  <div id="modal-confirm" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs">
+    <div class="board-card-strong rounded-3xl w-full max-w-sm p-5 anim-pop">
+      <h3 id="confirm-title" class="text-lg font-extrabold text-slate-900 mb-2">확인</h3>
+      <p id="confirm-message" class="text-sm text-slate-600 mb-5 leading-relaxed"></p>
+      <div class="flex gap-2.5">
+        <button id="confirm-cancel" type="button" class="game-btn flex-1 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-sm">취소</button>
+        <button id="confirm-ok" type="button" class="game-btn flex-1 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-sm">확인</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 토스트 알림 -->
+  <div id="toast" class="hidden fixed bottom-20 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-2xl bg-slate-900 text-white text-xs sm:text-sm font-bold shadow-xl pointer-events-none whitespace-nowrap"></div>
+
+  <script>
+    // =========================================================================
+    // 1. 상수 및 게임 정적 데이터 정의
+    // =========================================================================
+
+    // 초기 병력 고정값 (규칙: 100명 시작)
+    const INITIAL_TROOPS = 100;
+
+    // 5명 플레이어 테마 색상 및 배지 정의
+    const PLAYER_THEMES = [
+      { id: 0, name: '진홍', hex: '#dc2626', light: '#fef2f2', border: '#fecaca', dark: '#991b1b', defaultName: '방장 (레드)' },
+      { id: 1, name: '청람', hex: '#2563eb', light: '#eff6ff', border: '#bfdbfe', dark: '#1e40af', defaultName: '플레이어 2' },
+      { id: 2, name: '비취', hex: '#059669', light: '#ecfdf5', border: '#a7f3d0', dark: '#065f46', defaultName: '플레이어 3' },
+      { id: 3, name: '호박', hex: '#d97706', light: '#fffbeb', border: '#fde68a', dark: '#92400e', defaultName: '플레이어 4' },
+      { id: 4, name: '자수정', hex: '#7c3aed', light: '#f5f3ff', border: '#ddd6fe', dark: '#5b21b6', defaultName: '플레이어 5' }
+    ];
+
+    // 8개의 땅 데이터 (고유 이름, 포인트 색상, 인라인 SVG 아이콘)
+    const LANDS = [
+      {
+        id: 0, name: '북풍 고원', tag: '고산 지대', color: '#475569', bg: '#f1f5f9', border: '#cbd5e1',
+        svg: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3l4 8 5-5 5 15H2L8 3z"/></svg>`
+      },
+      {
+        id: 1, name: '은빛 평원', tag: '넓은 초원', color: '#15803d', bg: '#f0fdf4', border: '#bbf7d0',
+        svg: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 22c1.25-1.25 2.5-2.5 3.5-2.5 1.5 0 2 1.5 3 1.5s1.5-1.5 3-1.5 2 1.5 3 1.5 1.5-1.5 3-1.5 2.25 1.25 3.5 2.5"/><path d="M12 3v14"/><path d="M7 9l5-5 5 5"/></svg>`
+      },
+      {
+        id: 2, name: '푸른 항구', tag: '해안 거점', color: '#0369a1', bg: '#f0f9ff', border: '#bae6fd',
+        svg: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="5" r="3"/><line x1="12" y1="22" x2="12" y2="8"/><path d="M5 12H2a10 10 0 0 0 20 0h-3"/></svg>`
+      },
+      {
+        id: 3, name: '붉은 협곡', tag: '암석 요충', color: '#b45309', bg: '#fffbeb', border: '#fde68a',
+        svg: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="3 20 8 8 12 14 16 6 21 20 3 20"/></svg>`
+      },
+      {
+        id: 4, name: '황금 들판', tag: '곡창 지대', color: '#ca8a04', bg: '#fefce8', border: '#fef08a',
+        svg: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>`
+      },
+      {
+        id: 5, name: '고대 숲', tag: '깊은 삼림', color: '#047857', bg: '#ecfdf5', border: '#a7f3d0',
+        svg: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2L6 10h3l-4 7h14l-4-7h3L12 2z"/><line x1="12" y1="17" x2="12" y2="22"/></svg>`
+      },
+      {
+        id: 6, name: '철의 요새', tag: '중심 성채', color: '#be123c', bg: '#fff1f2', border: '#fecdd3',
+        svg: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>`
+      },
+      {
+        id: 7, name: '별빛 성채', tag: '왕도 유적', color: '#6d28d9', bg: '#f5f3ff', border: '#ddd6fe',
+        svg: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>`
+      }
+    ];
+
+    // AI 성향 프리셋
+    const AI_STYLES = ['balanced', 'economist', 'aggressive', 'trickster'];
+
+    // =========================================================================
+    // 2. 사운드 매니저 (Tone.js 기반 - 외부 파일 없음)
+    // =========================================================================
+    const SoundFX = {
+      enabled: true,
+      ready: false,
+      synth: null,
+      metalSynth: null,
+
+      // 사용자 제스처 시 안전하게 오디오 컨텍스트 활성화
+      async unlock() {
+        if (!this.enabled || typeof Tone === 'undefined') return;
+        try {
+          if (Tone.context.state !== 'running') {
+            await Tone.start();
+          }
+          if (!this.ready) {
+            this.synth = new Tone.PolySynth(Tone.Synth, {
+              oscillator: { type: 'triangle' },
+              envelope: { attack: 0.01, decay: 0.14, sustain: 0.05, release: 0.25 }
+            }).toDestination();
+            this.synth.volume.value = -10;
+            this.ready = true;
+          }
+        } catch (err) {
+          // 오디오 차단 환경에서도 오류 없이 무시
+        }
+      },
+
+      // 짧은 클릭/조정 음
+      playTick(pitch = 'C5') {
+        if (!this.enabled || !this.ready || !this.synth) return;
+        try { this.synth.triggerAttackRelease(pitch, '32n'); } catch (e) {}
+      },
+
+      // 배치 확정 음
+      playConfirm() {
+        if (!this.enabled || !this.ready || !this.synth) return;
+        try {
+          const now = Tone.now();
+          this.synth.triggerAttackRelease('C5', '16n', now);
+          this.synth.triggerAttackRelease('E5', '16n', now + 0.07);
+          this.synth.triggerAttackRelease('G5', '8n', now + 0.14);
+        } catch (e) {}
+      },
+
+      // 땅 공개 (점령 성공)
+      playWinLand() {
+        if (!this.enabled || !this.ready || !this.synth) return;
+        try {
+          const now = Tone.now();
+          this.synth.triggerAttackRelease('D5', '16n', now);
+          this.synth.triggerAttackRelease('A5', '8n', now + 0.08);
+        } catch (e) {}
+      },
+
+      // 땅 공개 (무승부/충돌)
+      playTie() {
+        if (!this.enabled || !this.ready || !this.synth) return;
+        try {
+          const now = Tone.now();
+          this.synth.triggerAttackRelease(['C4', 'C#4'], '8n', now);
+        } catch (e) {}
+      },
+
+      // 빈 땅 공개
+      playEmpty() {
+        if (!this.enabled || !this.ready || !this.synth) return;
+        try { this.synth.triggerAttackRelease('G3', '16n'); } catch (e) {}
+      },
+
+      // 증원 턴 정산 완료
+      playBonus() {
+        if (!this.enabled || !this.ready || !this.synth) return;
+        try {
+          const now = Tone.now();
+          ['C5', 'E5', 'G5', 'C6'].forEach((n, i) => {
+            this.synth.triggerAttackRelease(n, '16n', now + i * 0.06);
+          });
+        } catch (e) {}
+      },
+
+      // 최종 우승 팡파레
+      playFanfare() {
+        if (!this.enabled || !this.ready || !this.synth) return;
+        try {
+          const now = Tone.now();
+          this.synth.triggerAttackRelease(['C5', 'E5', 'G5'], '8n', now);
+          this.synth.triggerAttackRelease(['D5', 'F#5', 'A5'], '8n', now + 0.18);
+          this.synth.triggerAttackRelease(['C5', 'E5', 'G5', 'C6'], '2n', now + 0.36);
+        } catch (e) {}
+      }
+    };
+
+    // =========================================================================
+    // 3. 게임 전역 상태 (Single Source of Truth)
+    // =========================================================================
+    const state = {
+      screen: 'lobby', // 'lobby' | 'privacy' | 'deploy' | 'reveal' | 'summary' | 'gameover'
+
+      // 방장 설정
+      config: {
+        playerCount: 5,       // 4명 또는 5명
+        maxTurns: 5,          // 총 턴 수 (기본 5, 1~15 선택 가능)
+        battleMode: 'second', // 'second' (최고 상대 차감 - 기본) | 'sum' (전체 합 차감)
+        seatDraft: PLAYER_THEMES.map((t, i) => ({
+          id: i,
+          name: i === 0 ? '방장' : `플레이어 ${i + 1}`,
+          isAI: false
+        }))
+      },
+
+      // 진행 중 게임 상태
+      currentTurn: 1,
+      players: [],             // 활성 플레이어 배열 (4명 또는 5명)
+      humanQueue: [],          // 이번 턴 배치할 사람 플레이어 ID 순서
+      queueIndex: 0,           // 현재 배치 중인 큐 인덱스
+      currentBids: [0, 0, 0, 0, 0, 0, 0, 0], // 현재 차례 플레이어의 임시 배치 배열
+      turnBids: {},            // { [playerId]: [8개 정수] }
+      currentTurnResult: null, // 이번 턴 정산 결과 객체
+      history: [],             // 완료된 모든 턴의 정산 결과 배열
+
+      // 공개 화면 상태
+      revealIndex: 0,          // 현재까지 공개된 마지막 땅 인덱스 (0~7)
+      autoRevealTimer: null,   // 자동 재생 타이머
+
+      // 결과 화면 차트 모드
+      chartMode: 'lands',      // 'lands' | 'troops'
+
+      // 온라인 멀티플레이 연결 정보
+      online: { client: null, userId: null, roomId: null, roomCode: null, isHost: false, channel: null, players: [], connected: false, pollTimer: null, game: null },
+
+      // 확인 모달 콜백
+      confirmAction: null
+    };
+
+    // =========================================================================
+    // 4. 유틸리티 & 도우미 함수
+    // =========================================================================
+
+    // HTML 이스케이프 (닉네임 XSS 방지)
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    // 증원 계산 공식: 병력 20명당 +10명
+    function calcBonus(troops) {
+      return Math.floor(Math.max(0, troops) / 20) * 10;
+    }
+
+    // 토스트 알림 표시
+    let toastTimer = null;
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        el.classList.add('hidden');
+      }, 2400);
+    }
+
+    // 커스텀 확인 모달 열기 (confirm 대체)
+    function openConfirm(title, message, onOk) {
+      document.getElementById('confirm-title').textContent = title;
+      document.getElementById('confirm-message').textContent = message;
+      state.confirmAction = onOk;
+      document.getElementById('modal-confirm').classList.remove('hidden');
+    }
+
+    // 클립보드 복사 (iFrame 호환 execCommand 방식)
+    function copyTextToClipboard(text) {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.left = '-9999px';
+        ta.style.top = '0';
+        document.body.appendChild(ta);
+        ta.focus();
+        ta.select();
+        const ok = document.execCommand('copy');
+        document.body.removeChild(ta);
+        if (ok) {
+          showToast('결과 요약이 복사되었습니다!');
+        } else {
+          showToast('복사에 실패했습니다. 다시 시도해 주세요.');
+        }
+      } catch (e) {
+        showToast('복사를 지원하지 않는 환경입니다.');
+      }
+    }
+
+    // 자동 공개 타이머 안전 정리
+    function stopAutoReveal() {
+      if (state.autoRevealTimer) {
+        clearInterval(state.autoRevealTimer);
+        state.autoRevealTimer = null;
+      }
+    }
+
+    // 플레이어 순위 정렬: 1순위 누적 땅 수 내림차순, 2순위 병력 수 내림차순
+    function sortByRank(playerList) {
+      return [...playerList].sort((a, b) => {
+        if (b.totalLands !== a.totalLands) return b.totalLands - a.totalLands;
+        return b.troops - a.troops;
+      });
+    }
+
+    // =========================================================================
+    // 5. AI 병력 배치 알고리즘
+    // =========================================================================
+    function generateAIBids(player, turn, maxTurns) {
+      const available = player.troops;
+      const bids = [0, 0, 0, 0, 0, 0, 0, 0];
+      if (available <= 0) return bids;
+
+      const isFinalTurn = (turn === maxTurns);
+      let budget = available;
+
+      // 마지막 턴에는 증원이 없으므로 100% 공격적으로 배치!
+      if (!isFinalTurn) {
+        const style = player.aiStyle || 'balanced';
+        let reserveRatio = 0.25;
+        if (style === 'economist') reserveRatio = 0.45 + Math.random() * 0.2;
+        else if (style === 'aggressive') reserveRatio = Math.random() * 0.15;
+        else if (style === 'trickster') reserveRatio = Math.random() * 0.5;
+        else reserveRatio = 0.15 + Math.random() * 0.25;
+
+        // 20명 배수에 가깝게 예비 병력 남기기 (똑똑한 경제 플레이)
+        let targetReserve = Math.floor((available * reserveRatio) / 20) * 20;
+        targetReserve = Math.min(targetReserve, available);
+        budget = available - targetReserve;
+      }
+
+      if (budget <= 0) return bids;
+
+      // 공략할 땅 개수 결정
+      const indices = [0, 1, 2, 3, 4, 5, 6, 7];
+      // 셔플
+      for (let i = indices.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [indices[i], indices[j]] = [indices[j], indices[i]];
+      }
+
+      let targetCount = 3 + Math.floor(Math.random() * 3); // 3~5곳
+      if (player.aiStyle === 'aggressive' && !isFinalTurn) targetCount = 2 + Math.floor(Math.random() * 2);
+      if (player.aiStyle === 'trickster' && Math.random() < 0.45) targetCount = Math.random() < 0.5 ? 2 : 7;
+      if (isFinalTurn) targetCount = 3 + Math.floor(Math.random() * 4);
+      targetCount = Math.min(targetCount, Math.max(1, budget));
+
+      const chosen = indices.slice(0, targetCount);
+
+      // 가중치 기반 분배
+      const weights = chosen.map(() => 0.4 + Math.random() * 1.4);
+      const sumW = weights.reduce((a, b) => a + b, 0);
+      let spent = 0;
+
+      chosen.forEach((landIdx, i) => {
+        let amt = Math.floor((budget * weights[i]) / sumW);
+        if (i === chosen.length - 1) amt = Math.max(0, budget - spent);
+        bids[landIdx] = amt;
+        spent += amt;
+      });
+
+      // 안전장치: 합이 보유 병력을 넘지 않도록 보정
+      let total = bids.reduce((a, b) => a + b, 0);
+      if (total > available) {
+        let diff = total - available;
+        for (let i = 0; i < 8 && diff > 0; i++) {
+          const take = Math.min(bids[i], diff);
+          bids[i] -= take;
+          diff -= take;
+        }
+      }
+
+      return bids;
+    }
+
+    // =========================================================================
+    // 6. 전투 정산 로직 (핵심 규칙 구현)
+    // =========================================================================
+    function resolveCurrentTurn() {
+      const mode = state.config.battleMode; // 'second' | 'sum'
+      const landResults = [];
+      const playerSurviveSum = {};
+      const playerReserve = {};
+      const playerDeployed = {};
+      const playerLandsWon = {};
+
+      state.players.forEach(p => {
+        const bids = state.turnBids[p.id] || [0, 0, 0, 0, 0, 0, 0, 0];
+        const deployed = bids.reduce((a, b) => a + b, 0);
+        playerDeployed[p.id] = deployed;
+        playerReserve[p.id] = Math.max(0, p.troops - deployed);
+        playerSurviveSum[p.id] = 0;
+        playerLandsWon[p.id] = 0;
+      });
+
+      // 8개의 땅을 각각 독립적으로 정산
+      for (let landId = 0; landId < 8; landId++) {
+        const entries = state.players
+          .map(p => ({
+            playerId: p.id,
+            name: p.name,
+            theme: p.theme,
+            bid: (state.turnBids[p.id] || [])[landId] || 0
+          }))
+          .filter(e => e.bid > 0)
+          .sort((a, b) => b.bid - a.bid || a.playerId - b.playerId);
+
+        let status = 'empty'; // 'empty' | 'solo' | 'win' | 'tie'
+        let winnerId = null;
+
+        if (entries.length === 1) {
+          status = 'solo';
+          winnerId = entries[0].playerId;
+        } else if (entries.length >= 2) {
+          const maxBid = entries[0].bid;
+          const topCount = entries.filter(e => e.bid === maxBid).length;
+          if (topCount === 1) {
+            status = 'win';
+            winnerId = entries[0].playerId;
+          } else {
+            status = 'tie';
+            winnerId = null;
+          }
+        }
+
+        // 모든 참여 병력에 대해 (본인 - 상대 병력, 음수 없음) 계산
+        const totalAll = entries.reduce((sum, e) => sum + e.bid, 0);
+        const detailedEntries = entries.map((e, idx) => {
+          let opponentRef = 0;
+          if (mode === 'second') {
+            // 본인을 제외한 가장 큰 병력 (1등은 2등만큼 차감, 2등 이하는 1등만큼 차감 -> 0명)
+            let maxOther = 0;
+            for (let j = 0; j < entries.length; j++) {
+              if (entries[j].playerId !== e.playerId && entries[j].bid > maxOther) {
+                maxOther = entries[j].bid;
+              }
+            }
+            opponentRef = maxOther;
+          } else {
+            // 전체 합 차감: 본인을 제외한 다른 모든 플레이어 병력의 합
+            opponentRef = totalAll - e.bid;
+          }
+
+          const survived = Math.max(0, e.bid - opponentRef);
+          const isWinner = (winnerId === e.playerId);
+          playerSurviveSum[e.playerId] += survived;
+
+          return {
+            ...e,
+            opponentRef,
+            survived,
+            isWinner
+          };
+        });
+
+        if (winnerId !== null) {
+          playerLandsWon[winnerId] += 1;
+        }
+
+        landResults.push({
+          landId,
+          status,
+          winnerId,
+          entries: detailedEntries
+        });
+      }
+
+      // 플레이어별 턴 정산 요약
+      const isFinalTurn = (state.currentTurn >= state.config.maxTurns);
+      const playerSummaries = state.players.map(p => {
+        const startTroops = p.troops;
+        const deployed = playerDeployed[p.id];
+        const reserve = playerReserve[p.id];
+        const survived = playerSurviveSum[p.id];
+        const remaining = reserve + survived;
+        const landsWon = playerLandsWon[p.id];
+        const bonus = isFinalTurn ? 0 : calcBonus(remaining);
+        const nextTroops = remaining + bonus;
+
+        return {
+          playerId: p.id,
+          name: p.name,
+          theme: p.theme,
+          startTroops,
+          deployed,
+          reserve,
+          survived,
+          remaining,
+          landsWon,
+          totalLandsAfter: p.totalLands + landsWon,
+          bonus,
+          nextTroops
+        };
+      });
+
+      return {
+        turn: state.currentTurn,
+        mode,
+        isFinalTurn,
+        lands: landResults,
+        summaries: playerSummaries
+      };
+    }
+
+    // 턴 결과를 실제 플레이어 상태에 반영 & 히스토리 기록 (땅은 기록 후 다음 턴에 초기화)
+    function commitTurnResult() {
+      const result = state.currentTurnResult;
+      if (!result || result.committed) return;
+
+      result.summaries.forEach(s => {
+        const p = state.players.find(pl => pl.id === s.playerId);
+        if (!p) return;
+        p.totalLands = s.totalLandsAfter;
+        p.troops = s.isFinalTurn ? s.remaining : s.nextTroops;
+        p.historyLands.push(p.totalLands);
+        p.historyTroops.push(s.remaining); // 턴 직후 남은 병력 기록
+        p.historyNextTroops.push(s.nextTroops);
+      });
+
+      result.committed = true;
+      state.history.push(result);
+    }
+
+    // =========================================================================
+    // 7. 게임 시작 / 전환 컨트롤러
+    // =========================================================================
+    function startGame() {
+      SoundFX.unlock();
+      SoundFX.playConfirm();
+
+      const count = state.config.playerCount;
+      state.players = [];
+      for (let i = 0; i < count; i++) {
+        const draft = state.config.seatDraft[i];
+        const cleanName = (draft.name || '').trim() || PLAYER_THEMES[i].defaultName;
+        state.players.push({
+          id: i,
+          name: cleanName,
+          theme: PLAYER_THEMES[i],
+          isAI: i === 0 ? false : draft.isAI,
+          aiStyle: AI_STYLES[i % AI_STYLES.length],
+          troops: INITIAL_TROOPS,
+          totalLands: 0,
+          historyLands: [0],
+          historyTroops: [INITIAL_TROOPS],
+          historyNextTroops: [INITIAL_TROOPS]
+        });
+      }
+
+      state.currentTurn = 1;
+      state.history = [];
+      state.currentTurnResult = null;
+      beginTurn();
+    }
+
+    function beginTurn() {
+      stopAutoReveal();
+      state.turnBids = {};
+      state.currentTurnResult = null;
+      state.revealIndex = 0;
+      state.humanQueue = state.players.filter(p => !p.isAI).map(p => p.id);
+      state.queueIndex = 0;
+
+      // AI 플레이어들의 비밀 배치 선계산
+      state.players.filter(p => p.isAI).forEach(ai => {
+        state.turnBids[ai.id] = generateAIBids(ai, state.currentTurn, state.config.maxTurns);
+      });
+
+      if (state.humanQueue.length > 0) {
+        // 사람 1명이면 프라이버시 커튼을 건너뛰고 바로 배치, 2명 이상이면 프라이버시 커튼 표시
+        if (state.humanQueue.length === 1) {
+          enterDeployScreen();
+        } else {
+          state.screen = 'privacy';
+          render();
+        }
+      } else {
+        // 모두 AI인 경우 바로 정산
+        state.currentTurnResult = resolveCurrentTurn();
+        state.screen = 'reveal';
+        render();
+      }
+    }
+
+    function enterDeployScreen() {
+      state.currentBids = [0, 0, 0, 0, 0, 0, 0, 0];
+      state.screen = 'deploy';
+      render();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function submitCurrentBids() {
+      const playerId = state.humanQueue[state.queueIndex];
+      const player = state.players.find(p => p.id === playerId);
+      const totalDeployed = state.currentBids.reduce((a, b) => a + b, 0);
+
+      if (totalDeployed > player.troops) {
+        showToast('보유 병력보다 많이 배치할 수 없습니다!');
+        return;
+      }
+
+      SoundFX.unlock();
+      SoundFX.playConfirm();
+
+      state.turnBids[playerId] = [...state.currentBids];
+      state.queueIndex += 1;
+
+      if (state.queueIndex < state.humanQueue.length) {
+        state.screen = 'privacy';
+        render();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      } else {
+        // 전원 배치 완료 -> 전투 정산 및 첫 번째 땅 공개
+        state.currentTurnResult = resolveCurrentTurn();
+        state.revealIndex = 0;
+        state.screen = 'reveal';
+        render();
+        playRevealSoundForLand(0);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+    }
+
+    function playRevealSoundForLand(idx) {
+      const res = state.currentTurnResult?.lands[idx];
+      if (!res) return;
+      if (res.status === 'win' || res.status === 'solo') SoundFX.playWinLand();
+      else if (res.status === 'tie') SoundFX.playTie();
+      else SoundFX.playEmpty();
+    }
+
+    function goToSummaryScreen() {
+      stopAutoReveal();
+      commitTurnResult();
+      SoundFX.playBonus();
+      state.screen = 'summary';
+      render();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function proceedAfterSummary() {
+      if (state.currentTurn < state.config.maxTurns) {
+        state.currentTurn += 1;
+        beginTurn();
+      } else {
+        state.screen = 'gameover';
+        render();
+        SoundFX.playFanfare();
+        startConfetti();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+    }
+
+    // =========================================================================
+    // 8. 화면별 렌더링 함수
+    // =========================================================================
+    function render() {
+      updateHeader();
+      const root = document.getElementById('app-root');
+      const confettiCanvas = document.getElementById('confetti-canvas');
+
+      if (state.screen !== 'gameover') {
+        confettiCanvas.classList.add('hidden');
+        stopConfetti();
+      }
+
+      switch (state.screen) {
+        case 'lobby':    root.innerHTML = renderLobby(); bindLobbyEvents(); break;
+        case 'privacy':  root.innerHTML = renderPrivacy(); bindPrivacyEvents(); break;
+        case 'deploy':   root.innerHTML = renderDeploy(); bindDeployEvents(); break;
+        case 'reveal':   root.innerHTML = renderReveal(); bindRevealEvents(); break;
+        case 'summary':  root.innerHTML = renderSummary(); bindSummaryEvents(); break;
+        case 'gameover': root.innerHTML = renderGameOver(); bindGameOverEvents(); break;
+      }
+    }
+
+    function updateHeader() {
+      const inGame = state.screen !== 'lobby';
+      const turnBadge = document.getElementById('turn-badge');
+      const btnHistory = document.getElementById('btn-history');
+      const btnHome = document.getElementById('btn-home');
+      const subtitle = document.getElementById('header-subtitle');
+
+      if (inGame) {
+        turnBadge.classList.remove('hidden');
+        turnBadge.textContent = `${state.currentTurn} / ${state.config.maxTurns} 턴`;
+        btnHistory.classList.remove('hidden');
+        btnHome.classList.remove('hidden');
+        subtitle.textContent = state.config.battleMode === 'second' ? '최고 상대 차감 방식' : '전체 합 차감 방식';
+      } else {
+        turnBadge.classList.add('hidden');
+        btnHistory.classList.add('hidden');
+        btnHome.classList.add('hidden');
+        subtitle.textContent = '4~5인 전략 땅따먹기';
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // 화면 A: 로비 / 방장 설정
+    // -------------------------------------------------------------------------
+    function renderLobby() {
+      const { playerCount, maxTurns, battleMode, seatDraft } = state.config;
+      const presets = [3, 5, 7, 10];
+
+      return `
+      <div class="space-y-5 anim-enter pb-6">
+        <!-- 히어로 배너 -->
+        <section class="board-card-strong rounded-3xl p-5 sm:p-7 relative overflow-hidden bg-gradient-to-br from-[#fffdf9] via-[#faf4e8] to-[#f1e7d3]">
+          <div class="relative z-10 flex flex-col md:flex-row items-start md:items-center justify-between gap-5">
+            <div class="space-y-2 max-w-xl">
+              <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-100 border border-amber-300 text-amber-900 text-xs font-bold">
+                <span>⚔️</span> 4~5인 비밀 배치 심리전
+              </div>
+              <h1 class="text-2xl sm:text-4xl font-black text-slate-900 tracking-tight leading-tight">
+                8개의 땅을 차지하라!
+              </h1>
+              <p class="text-sm sm:text-base text-slate-600 leading-relaxed">
+                병력 <strong class="text-slate-900">100명</strong>으로 시작해 8개의 영토에 자유롭게 배치하세요.
+                땅을 지키고, 병력을 아껴 <strong class="text-amber-700">20명당 +10명</strong> 증원을 받아 최후의 승자가 되세요!
+              </p>
+              <div class="flex flex-wrap gap-2 pt-1">
+                <span class="px-2.5 py-1 rounded-lg bg-white/90 border border-[#dfd8ca] text-xs font-bold text-slate-700">초기 병력 100명</span>
+                <span class="px-2.5 py-1 rounded-lg bg-white/90 border border-[#dfd8ca] text-xs font-bold text-slate-700">영토 8개 (매 턴 초기화)</span>
+                <span class="px-2.5 py-1 rounded-lg bg-white/90 border border-[#dfd8ca] text-xs font-bold text-slate-700">병력 20명당 +10명</span>
+              </div>
+            </div>
+
+            <!-- 8개 영토 미니 그래픽 -->
+            <div class="grid grid-cols-4 gap-1.5 w-full md:w-64 shrink-0">
+              ${LANDS.map(l => `
+                <div class="rounded-xl p-2 flex flex-col items-center justify-center border text-center" style="background:${l.bg}; border-color:${l.border}; color:${l.color}">
+                  <div class="w-5 h-5">${l.svg}</div>
+                  <div class="text-[9px] font-bold mt-1 leading-none text-slate-700 truncate w-full">${l.name.split(' ')[0]}</div>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        </section>
+
+        <!-- 온라인 멀티플레이 -->
+        <section class="board-card rounded-3xl p-5 sm:p-6 space-y-4">
+          <div class="flex items-center justify-between gap-3">
+            <div>
+              <h2 class="font-extrabold text-slate-900 flex items-center gap-2"><span>🌐</span> 온라인 멀티플레이</h2>
+              <p class="text-xs text-slate-500 mt-1">각자 기기에서 같은 방에 접속합니다.</p>
+            </div>
+            <span id="online-status" class="text-[11px] font-bold px-2.5 py-1 rounded-full bg-slate-100 text-slate-600">연결 준비 중</span>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <label class="text-xs font-bold text-slate-600">내 닉네임
+              <input id="online-nickname" maxlength="12" value="플레이어" class="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm" placeholder="닉네임">
+            </label>
+            <div class="flex items-end gap-2">
+              <button id="online-create" type="button" class="game-btn game-btn-primary flex-1 rounded-xl py-3 text-sm font-extrabold">방 만들기</button>
+            </div>
+            <label class="text-xs font-bold text-slate-600">초대 코드
+              <input id="online-room-code" maxlength="6" autocapitalize="characters" class="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm uppercase" placeholder="예: A1B2C3">
+            </label>
+            <div class="flex items-end">
+              <button id="online-join" type="button" class="game-btn game-btn-gold w-full rounded-xl py-3 text-sm font-extrabold">코드로 참가</button>
+            </div>
+          </div>
+          <div id="online-room-info" class="hidden rounded-2xl bg-amber-50 border border-amber-200 p-4 space-y-2">
+            <div class="flex items-center justify-between gap-2"><span class="text-xs font-bold text-amber-900">내 온라인 방 코드</span><button id="online-copy-code" type="button" class="text-xs font-bold text-amber-800 underline">코드 복사</button></div>
+            <div id="online-room-code-display" class="font-num text-2xl font-black tracking-[0.2em] text-slate-900"></div>
+            <div id="online-player-list" class="text-sm text-slate-700"></div>
+            <p id="online-room-hint" class="text-xs text-slate-500">친구들이 참가하면 이곳에 표시됩니다.</p>
+            <button id="online-start-game" type="button" class="hidden game-btn game-btn-primary w-full rounded-xl py-3 text-sm font-extrabold">온라인 게임 시작</button>
+            <button id="online-open-game" type="button" class="hidden game-btn game-btn-gold w-full rounded-xl py-3 text-sm font-extrabold">진행 중인 게임 열기</button>
+          </div>
+          <p class="text-[11px] text-slate-400">온라인 방 생성·참가 및 실시간 게임 진행을 지원합니다. 참가자 전원이 같은 방 코드로 접속해야 합니다.</p>
+        </section>
+
+        <!-- 설정 & 참가자 2단 그리드 -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5">
+          <!-- 좌측: 방장 게임 설정 -->
+          <section class="lg:col-span-5 board-card rounded-3xl p-5 space-y-5">
+            <div class="flex items-center justify-between">
+              <h2 class="text-base sm:text-lg font-extrabold text-slate-900 flex items-center gap-2">
+                <span class="w-7 h-7 rounded-lg bg-slate-800 text-amber-400 flex items-center justify-center text-xs">👑</span>
+                방장 게임 설정
+              </h2>
+              <span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">HOST</span>
+            </div>
+
+            <!-- 인원 선택 -->
+            <div class="space-y-2">
+              <label class="text-xs font-bold text-slate-500">참가 인원</label>
+              <div class="grid grid-cols-2 gap-2.5">
+                ${[4, 5].map(n => `
+                  <button type="button" data-player-count="${n}"
+                    class="game-btn py-3 rounded-2xl border-2 font-extrabold text-sm flex items-center justify-center gap-2
+                    ${playerCount === n
+                      ? 'bg-slate-800 text-white border-slate-800 shadow-md'
+                      : 'bg-white text-slate-600 border-[#dfd8ca] hover:bg-slate-50'}">
+                    <span>${n === 4 ? '👥' : '👨‍👩‍👧‍👦'}</span>
+                    <span>${n}명 플레이</span>
+                  </button>
+                `).join('')}
+              </div>
+            </div>
+
+            <!-- 총 턴 수 선택 -->
+            <div class="space-y-2.5">
+              <div class="flex items-center justify-between">
+                <label class="text-xs font-bold text-slate-500">진행할 총 턴 수</label>
+                <span class="font-num font-black text-xl text-amber-600">${maxTurns}<span class="text-xs font-bold text-slate-500 ml-0.5">턴</span></span>
+              </div>
+
+              <div class="flex items-center gap-2">
+                <button id="turn-minus" type="button" class="game-btn w-10 h-10 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-800 font-black text-lg">−</button>
+                <input id="turn-slider" type="range" min="1" max="15" value="${maxTurns}" class="flex-1 h-2 bg-slate-200 rounded-lg cursor-pointer">
+                <button id="turn-plus" type="button" class="game-btn w-10 h-10 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-800 font-black text-lg">+</button>
+              </div>
+
+              <div class="grid grid-cols-4 gap-2">
+                ${presets.map(p => `
+                  <button type="button" data-turn-preset="${p}"
+                    class="game-btn py-1.5 rounded-xl text-xs font-bold border
+                    ${maxTurns === p
+                      ? 'bg-amber-500 text-white border-amber-600 shadow-sm'
+                      : 'bg-white text-slate-600 border-[#dfd8ca] hover:bg-amber-50'}">
+                    ${p}턴
+                  </button>
+                `).join('')}
+              </div>
+            </div>
+
+            <!-- 병력 차감 방식 선택 -->
+            <div class="space-y-2">
+              <label class="text-xs font-bold text-slate-500">전투 병력 차감 방식 <span class="text-slate-400 font-normal">(음수는 0명 처리)</span></label>
+              <div class="space-y-2">
+                <button type="button" data-battle-mode="second"
+                  class="game-btn w-full p-3 rounded-2xl border-2 text-left transition
+                  ${battleMode === 'second' ? 'bg-amber-50 border-amber-500' : 'bg-white border-[#dfd8ca] hover:bg-slate-50'}">
+                  <div class="flex items-center justify-between">
+                    <span class="text-sm font-extrabold text-slate-900">최고 상대 차감 (추천)</span>
+                    <span class="text-[10px] font-bold px-2 py-0.5 rounded-full ${battleMode === 'second' ? 'bg-amber-500 text-white' : 'bg-slate-100 text-slate-500'}">기본</span>
+                  </div>
+                  <div class="text-[11px] text-slate-600 mt-1">1등 병력 − 2등 병력 (다수가 겹쳐도 병력이 잘 남아 턴이 길수록 재밌어요)</div>
+                </button>
+
+                <button type="button" data-battle-mode="sum"
+                  class="game-btn w-full p-3 rounded-2xl border-2 text-left transition
+                  ${battleMode === 'sum' ? 'bg-amber-50 border-amber-500' : 'bg-white border-[#dfd8ca] hover:bg-slate-50'}">
+                  <div class="flex items-center justify-between">
+                    <span class="text-sm font-extrabold text-slate-900">다른 모든 병력 합 차감</span>
+                    <span class="text-[10px] font-bold px-2 py-0.5 rounded-full ${battleMode === 'sum' ? 'bg-amber-500 text-white' : 'bg-slate-100 text-slate-500'}">하드코어</span>
+                  </div>
+                  <div class="text-[11px] text-slate-600 mt-1">본인 병력 − (같은 땅의 다른 모든 사람 병력 합)</div>
+                </button>
+              </div>
+            </div>
+          </section>
+
+          <!-- 우측: 플레이어 명단 -->
+          <section class="lg:col-span-7 board-card rounded-3xl p-5 flex flex-col justify-between gap-4">
+            <div class="space-y-4">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <h2 class="text-base sm:text-lg font-extrabold text-slate-900 flex items-center gap-2">
+                  <span class="w-7 h-7 rounded-lg bg-blue-100 text-blue-700 flex items-center justify-center text-xs">🚩</span>
+                  참가자 명단 (${playerCount}명)
+                </h2>
+                <div class="flex gap-1.5">
+                  <button id="btn-all-human" type="button" class="game-btn px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold">모두 사람</button>
+                  <button id="btn-fill-ai" type="button" class="game-btn px-2.5 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-[11px] font-bold">빈 자리 AI 채우기</button>
+                </div>
+              </div>
+
+              <div class="space-y-2.5">
+                ${seatDraft.slice(0, playerCount).map((seat, idx) => {
+                  const theme = PLAYER_THEMES[idx];
+                  const isHost = idx === 0;
+                  return `
+                  <div class="flex items-center gap-2.5 p-2.5 sm:p-3 rounded-2xl border transition"
+                       style="background:${theme.light}; border-color:${theme.border}">
+                    <!-- 색상 배지 -->
+                    <div class="w-10 h-10 rounded-xl flex items-center justify-center text-white font-num font-black text-base shadow-sm shrink-0"
+                         style="background:${theme.hex}">
+                      ${isHost ? '👑' : idx + 1}
+                    </div>
+
+                    <!-- 닉네임 입력 -->
+                    <div class="flex-1 min-w-0">
+                      <div class="flex items-center gap-1.5 mb-0.5">
+                        <span class="text-[10px] font-bold" style="color:${theme.dark}">${theme.name} 진영</span>
+                        ${isHost ? `<span class="text-[9px] font-extrabold px-1.5 py-0.2 rounded bg-slate-800 text-amber-300">방장</span>` : ''}
+                      </div>
+                      <input type="text" data-seat-name="${idx}" maxlength="12" value="${escapeHtml(seat.name)}"
+                        placeholder="${theme.defaultName}"
+                        class="w-full bg-white/90 border border-slate-300/80 focus:border-slate-700 focus:outline-none rounded-xl px-3 py-1.5 text-sm font-bold text-slate-900">
+                    </div>
+
+                    <!-- 사람 / AI 전환 -->
+                    <div class="shrink-0">
+                      ${isHost ? `
+                        <span class="px-3 py-1.5 rounded-xl bg-white/80 border border-slate-200 text-xs font-bold text-slate-600 inline-block">사람</span>
+                      ` : `
+                        <button type="button" data-toggle-ai="${idx}"
+                          class="game-btn px-3 py-2 rounded-xl text-xs font-bold border min-w-[64px]
+                          ${seat.isAI
+                            ? 'bg-indigo-600 text-white border-indigo-700 shadow-sm'
+                            : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'}">
+                          ${seat.isAI ? '🤖 AI' : '🧑 사람'}
+                        </button>
+                      `}
+                    </div>
+                  </div>`;
+                }).join('')}
+              </div>
+
+              <div class="p-3 rounded-2xl bg-[#faf7f1] border border-[#dfd8ca] text-xs text-slate-600 flex items-start gap-2">
+                <span class="text-sm leading-none mt-0.5">💡</span>
+                <span><strong>사람이 2명 이상</strong>이면 기기를 넘길 때 가림막 화면이 표시되어 서로 배치를 볼 수 없습니다. 혼자 테스트해 보려면 <strong>[빈 자리 AI 채우기]</strong>를 눌러 보세요!</span>
+              </div>
+            </div>
+
+            <!-- 게임 시작 버튼 -->
+            <button id="btn-start-game" type="button" class="game-btn game-btn-gold w-full py-4 rounded-2xl font-black text-base sm:text-lg tracking-wide flex items-center justify-center gap-2">
+              <span>⚔️</span>
+              <span>${playerCount}명 · ${maxTurns}턴 게임 시작하기</span>
+            </button>
+          </section>
+        </div>
+      </div>`;
+    }
+
+    // =========================================================================
+    // 온라인 멀티플레이: Supabase 연결 및 대기방
+    // =========================================================================
+    const SUPABASE_URL = 'https://ddlqqtbbnghnrjcfntle.supabase.co';
+    const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_CGOFtMrAIsYp8IenDGrOHQ_MlC8_eC3';
+
+    async function ensureOnlineClient() {
+      if (!window.supabase?.createClient) throw new Error('Supabase 라이브러리를 불러오지 못했습니다. 인터넷 연결을 확인해 주세요.');
+      if (!state.online.client) {
+        state.online.client = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
+      }
+      const { data: { session } } = await state.online.client.auth.getSession();
+      if (!session) {
+        const { error } = await state.online.client.auth.signInAnonymously();
+        if (error) throw error;
+      }
+      const { data: { user } } = await state.online.client.auth.getUser();
+      state.online.userId = user.id;
+      state.online.connected = true;
+      const status = document.getElementById('online-status');
+      if (status) { status.textContent = '서버 연결 완료'; status.className = 'text-[11px] font-bold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-700'; }
+      return state.online.client;
+    }
+
+    function makeRoomCode() {
+      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      let code = '';
+      for (let i = 0; i < 6; i++) code += chars[Math.floor(Math.random() * chars.length)];
+      return code;
+    }
+
+    async function createOnlineRoom() {
+      const btn = document.getElementById('online-create');
+      const nickname = (document.getElementById('online-nickname').value || '').trim();
+      if (!nickname) return showToast('닉네임을 입력해 주세요.');
+      btn.disabled = true; btn.textContent = '방 생성 중...';
+      try {
+        const client = await ensureOnlineClient();
+        const code = makeRoomCode();
+        const { data: roomId, error } = await client.rpc('create_game_room', {
+          p_room_code: code, p_nickname: nickname,
+          p_max_players: state.config.playerCount,
+          p_max_turns: state.config.maxTurns,
+          p_battle_mode: state.config.battleMode
+        });
+        if (error) throw error;
+        state.online.roomId = roomId; state.online.roomCode = code; state.online.isHost = true;
+        await subscribeOnlineRoom();
+        await refreshOnlinePlayers();
+        await refreshOnlineGame();
+        showToast('온라인 방이 생성되었습니다!');
+      } catch (e) { console.error(e); showToast('방 생성 실패: ' + (e.message || '설정을 확인해 주세요.')); }
+      finally { btn.disabled = false; btn.textContent = '방 만들기'; }
+    }
+
+    async function joinOnlineRoom() {
+      const btn = document.getElementById('online-join');
+      const nickname = (document.getElementById('online-nickname').value || '').trim();
+      const code = (document.getElementById('online-room-code').value || '').trim().toUpperCase();
+      if (!nickname) return showToast('닉네임을 입력해 주세요.');
+      if (!/^[A-Z0-9]{6}$/.test(code)) return showToast('초대 코드 6자리를 입력해 주세요.');
+      btn.disabled = true; btn.textContent = '참가 중...';
+      try {
+        const client = await ensureOnlineClient();
+        const { data: roomId, error } = await client.rpc('join_game_room', { p_room_code: code, p_nickname: nickname });
+        if (error) throw error;
+        state.online.roomId = roomId; state.online.roomCode = code; state.online.isHost = false;
+        await subscribeOnlineRoom();
+        await refreshOnlinePlayers();
+        await refreshOnlineGame();
+        showToast('온라인 방에 참가했습니다!');
+      } catch (e) { console.error(e); showToast('참가 실패: ' + (e.message || '초대 코드를 확인해 주세요.')); }
+      finally { btn.disabled = false; btn.textContent = '코드로 참가'; }
+    }
+
+    async function subscribeOnlineRoom() {
+      const client = state.online.client;
+      if (state.online.channel) await client.removeChannel(state.online.channel);
+      state.online.channel = client.channel('room-' + state.online.roomId)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'game_players', filter: 'room_id=eq.' + state.online.roomId }, () => { refreshOnlinePlayers(); refreshOnlineGame(); })
+        .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'game_rooms', filter: 'id=eq.' + state.online.roomId }, () => { refreshOnlinePlayers(); refreshOnlineGame(); })
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'game_snapshots', filter: 'room_id=eq.' + state.online.roomId }, refreshOnlineGame)
+        .subscribe();
+      if (state.online.pollTimer) clearInterval(state.online.pollTimer);
+      state.online.pollTimer = setInterval(() => { refreshOnlinePlayers(); refreshOnlineGame(); }, 3000);
+    }
+
+    async function refreshOnlinePlayers() {
+      if (!state.online.client || !state.online.roomId) return;
+      const { data, error } = await state.online.client.from('game_players').select('nickname,seat,ready').eq('room_id', state.online.roomId).order('seat');
+      if (error) { console.warn(error); return; }
+      state.online.players = data || [];
+      updateOnlineLobbyUI();
+    }
+
+    function updateOnlineLobbyUI() {
+      const info = document.getElementById('online-room-info');
+      if (!info) return;
+      if (!state.online.roomId) { info.classList.add('hidden'); return; }
+      info.classList.remove('hidden');
+      document.getElementById('online-room-code-display').textContent = state.online.roomCode || '';
+      document.getElementById('online-player-list').innerHTML = state.online.players.map((p, i) => `<div class="flex items-center gap-2 py-1"><span class="font-num font-bold text-slate-500">${i + 1}.</span><span class="font-bold">${escapeHtml(p.nickname)}</span>${p.seat === 0 ? '<span class="text-[10px] rounded bg-amber-200 text-amber-900 px-1.5 py-0.5">방장</span>' : ''}</div>`).join('') || '참가자 정보를 불러오는 중...';
+      const count = state.online.players.length;
+      document.getElementById('online-room-hint').textContent = `${count}명 참가 · 친구에게 초대 코드를 공유하세요.`;
+      const startBtn = document.getElementById('online-start-game');
+      const openBtn = document.getElementById('online-open-game');
+      if (startBtn) startBtn.classList.toggle('hidden', !state.online.isHost || !state.online.game?.room || count < state.online.game.room.max_players);
+      if (openBtn) openBtn.classList.toggle('hidden', !state.online.game || !state.online.game.room || state.online.game.room.phase === 'lobby');
+    }
+
+    // =========================================================================
+    // 온라인 게임 진행 컨트롤러 (각 참가자가 자기 기기에서 비밀 배치)
+    // =========================================================================
+    function onlineOverlay() {
+      let el = document.getElementById('online-game-overlay');
+      if (!el) {
+        el = document.createElement('div');
+        el.id = 'online-game-overlay';
+        el.className = 'fixed inset-0 z-[100] overflow-y-auto bg-slate-950/80 p-3 sm:p-6';
+        el.innerHTML = '<div class="mx-auto my-4 max-w-3xl rounded-3xl bg-white p-4 shadow-2xl sm:p-7"><div id="online-game-content"></div></div>';
+        document.body.appendChild(el);
+      }
+      return el;
+    }
+
+    async function getOnlineRoomData() {
+      const client = state.online.client;
+      const [roomRes, playersRes, snapRes] = await Promise.all([
+        client.from('game_rooms').select('id,room_code,host_id,status,phase,current_turn,max_turns,max_players,battle_mode').eq('id', state.online.roomId).single(),
+        client.from('game_players').select('user_id,nickname,seat,troops,total_lands').eq('room_id', state.online.roomId).order('seat'),
+        client.from('game_snapshots').select('snapshot').eq('room_id', state.online.roomId).maybeSingle()
+      ]);
+      if (roomRes.error) throw roomRes.error;
+      if (playersRes.error) throw playersRes.error;
+      if (snapRes.error) throw snapRes.error;
+      return { room: roomRes.data, players: playersRes.data || [], snapshot: snapRes.data?.snapshot || null };
+    }
+
+    async function refreshOnlineGame() {
+      if (!state.online.client || !state.online.roomId) return;
+      try {
+        const data = await getOnlineRoomData();
+        state.online.game = data;
+        updateOnlineLobbyUI();
+        const overlay = document.getElementById('online-game-overlay');
+        if (overlay && !overlay.classList.contains('hidden')) renderOnlineGame();
+        else if (data.room.phase !== 'lobby') {
+          const openBtn = document.getElementById('online-open-game');
+          if (openBtn) openBtn.classList.remove('hidden');
+        }
+      } catch (e) { console.warn('온라인 게임 상태 갱신 실패:', e); }
+    }
+
+    async function startOnlineGame() {
+      try {
+        const client = await ensureOnlineClient();
+        const { error } = await client.rpc('start_game_room', { p_room_id: state.online.roomId });
+        if (error) throw error;
+        await openOnlineGame();
+      } catch (e) { showToast('게임 시작 실패: ' + (e.message || '참가 인원을 확인해 주세요.')); }
+    }
+
+    async function openOnlineGame() {
+      try {
+        await ensureOnlineClient();
+        await refreshOnlineGame();
+        if (!state.online.game) throw new Error('게임 정보를 불러오지 못했습니다.');
+        onlineOverlay().classList.remove('hidden');
+        renderOnlineGame();
+      } catch (e) { showToast('온라인 게임 열기 실패: ' + (e.message || '다시 시도해 주세요.')); }
+    }
+
+    function closeOnlineGame() {
+      const el = document.getElementById('online-game-overlay');
+      if (el) el.classList.add('hidden');
+    }
+
+    async function onlineBidCount() {
+      const room = state.online.game.room;
+      const { data, error } = await state.online.client.rpc('get_game_bid_count', {
+        p_room_id: state.online.roomId, p_turn: room.current_turn
+      });
+      if (error) throw error;
+      return Number(data || 0);
+    }
+
+    async function renderOnlineGame() {
+      const data = state.online.game;
+      if (!data) return;
+      const root = document.getElementById('online-game-content');
+      if (!root) return;
+      const room = data.room;
+      const players = data.players;
+      const me = players.find(p => p.user_id === state.online.userId);
+      const isHost = room.host_id === state.online.userId;
+      const snapshot = data.snapshot;
+      let count = 0;
+      if (room.phase === 'deploy') {
+        try { count = await onlineBidCount(); } catch (e) { console.warn(e); }
+      }
+      let body = '';
+      if (room.phase === 'lobby') {
+        body = `<div class="rounded-2xl bg-amber-50 p-4 text-sm text-amber-900">방 코드 <b class="text-xl tracking-widest">${escapeHtml(room.room_code)}</b><br>참가자 ${players.length}/${room.max_players}명. 설정한 인원이 모두 모이면 방장이 게임을 시작할 수 있어요.</div>`;
+      } else if (room.phase === 'deploy') {
+        const already = await state.online.client.from('game_bids').select('user_id').eq('room_id', state.online.roomId).eq('turn_no', room.current_turn).eq('user_id', state.online.userId).maybeSingle();
+        const submitted = !!already.data;
+        const troops = Number(me?.troops || 0);
+        body = `<div class="mb-4 rounded-2xl bg-sky-50 p-4"><div class="font-bold text-sky-900">${room.current_turn} / ${room.max_turns} 턴 · 비밀 병력 배치</div><div class="mt-1 text-sm text-sky-800">보유 병력 <b>${troops.toLocaleString()}명</b> · 제출 완료 ${count}/${players.length}명</div></div>
+          ${submitted ? `<div class="rounded-2xl border border-emerald-200 bg-emerald-50 p-5 text-center"><div class="text-lg font-black text-emerald-800">배치 제출 완료!</div><p class="mt-2 text-sm text-emerald-700">다른 참가자들이 배치를 마칠 때까지 기다려 주세요. 제출한 병력은 결과 공개 전까지 다른 사람에게 보이지 않습니다.</p></div>` : `<form id="online-bid-form" class="space-y-3"><p class="text-sm text-slate-600">각 영토에 보낼 병력을 입력하세요. 사용하지 않은 병력은 남습니다.</p><div class="grid grid-cols-2 gap-2 sm:grid-cols-4">${LANDS.map((land,i)=>`<label class="rounded-xl border border-slate-200 p-3"><span class="block text-xs font-bold text-slate-600">${escapeHtml(land.name)}</span><input type="number" min="0" max="${troops}" value="0" name="bid${i}" class="mt-2 w-full rounded-lg border border-slate-300 px-2 py-2 text-lg font-black" required></label>`).join('')}</div><div class="flex items-center justify-between rounded-xl bg-slate-100 p-3 text-sm"><span>총 배치 병력</span><b id="online-bid-total">0 / ${troops}</b></div><button class="w-full rounded-xl bg-slate-900 py-3 font-extrabold text-white" type="submit">비밀 배치 제출</button></form>`}
+          ${isHost ? `<button id="online-resolve-turn" class="mt-3 w-full rounded-xl bg-amber-500 py-3 font-extrabold text-slate-950 ${count===players.length?'':'opacity-40'}" ${count===players.length?'':'disabled'}>전원 제출 완료 · 결과 공개</button>` : ''}`;
+      } else if (room.phase === 'reveal') {
+        body = `<div class="rounded-2xl bg-amber-50 p-5 text-center"><b>전투 결과를 계산하고 있습니다.</b><p class="mt-2 text-sm">방장이 결과를 저장하면 모든 참가자에게 공개됩니다.</p></div>`;
+      } else if (room.phase === 'summary' || room.phase === 'gameover') {
+        const snap = snapshot || {};
+        const summaries = snap.summaries || [];
+        const lands = snap.lands || [];
+        body = `<div class="rounded-2xl bg-emerald-50 p-4"><div class="font-black text-emerald-900">${room.current_turn}턴 결과</div><p class="text-sm text-emerald-800">${room.phase==='gameover'?'모든 턴이 끝났습니다. 최종 결과를 확인하세요.':'다음 턴을 준비하세요.'}</p></div>
+          <div class="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">${lands.map((l,i)=>`<div class="rounded-xl border p-3"><div class="text-xs text-slate-500">${escapeHtml(LANDS[i]?.name || ('영토 '+(i+1)))}</div><div class="mt-1 font-bold">${l.winnerName ? escapeHtml(l.winnerName) : (l.status==='tie'?'무승부':'미점령')}</div></div>`).join('')}</div>
+          <h3 class="mt-5 font-black">플레이어별 정산</h3><div class="mt-2 space-y-2">${summaries.map(x=>`<div class="flex items-center justify-between rounded-xl bg-slate-100 p-3 text-sm"><div><b>${escapeHtml(x.name)}</b><div class="text-xs text-slate-500">점령 ${x.landsWon}곳 · 생존 ${x.remaining}명 · 증원 ${x.bonus}명</div></div><b>${x.troopsAfter}명</b></div>`).join('')}</div>
+          ${isHost && room.phase==='summary' ? '<button id="online-next-turn" class="mt-4 w-full rounded-xl bg-slate-900 py-3 font-extrabold text-white">다음 턴 시작</button>' : ''}
+          ${room.phase==='gameover' ? `<div class="mt-4 rounded-xl bg-amber-100 p-4 text-center font-black">최종 순위: ${(snap.finalRanking||[]).map((x,i)=>`${i+1}위 ${escapeHtml(x.name)}`).join(' · ')}</div>` : ''}`;
+      }
+      root.innerHTML = `<div class="flex items-start justify-between gap-3"><div><div class="text-xs font-bold tracking-widest text-slate-400">TERRITORY BATTLE · ONLINE</div><h2 class="mt-1 text-2xl font-black">영토 쟁탈전</h2><p class="mt-1 text-xs text-slate-500">방 코드 ${escapeHtml(room.room_code)} · ${players.length}명 참가</p></div><button id="online-game-close" class="rounded-lg bg-slate-100 px-3 py-2 text-sm font-bold">닫기</button></div><div class="mt-5">${body}</div>`;
+      root.querySelector('#online-game-close')?.addEventListener('click', closeOnlineGame);
+      const form = root.querySelector('#online-bid-form');
+      if (form) {
+        form.querySelectorAll('input').forEach(input => input.addEventListener('input', () => {
+          const total = [...form.querySelectorAll('input')].reduce((a,x)=>a+Math.max(0,Number(x.value)||0),0);
+          root.querySelector('#online-bid-total').textContent = `${total.toLocaleString()} / ${Number(me?.troops||0).toLocaleString()}`;
+        }));
+        form.addEventListener('submit', submitOnlineBid);
+      }
+      root.querySelector('#online-resolve-turn')?.addEventListener('click', resolveOnlineTurn);
+      root.querySelector('#online-next-turn')?.addEventListener('click', nextOnlineTurn);
+    }
+
+    async function submitOnlineBid(ev) {
+      ev.preventDefault();
+      const form = ev.currentTarget;
+      const bids = Array.from({length:8},(_,i)=>Math.max(0,Math.floor(Number(form.elements['bid'+i].value)||0)));
+      const me = state.online.game.players.find(p=>p.user_id===state.online.userId);
+      if (bids.reduce((a,b)=>a+b,0) > Number(me?.troops||0)) return showToast('보유 병력보다 많이 배치할 수 없습니다.');
+      const room = state.online.game.room;
+      const btn = form.querySelector('button[type="submit"]'); btn.disabled=true; btn.textContent='제출 중...';
+      const { error } = await state.online.client.rpc('submit_game_bid', { p_room_id:state.online.roomId, p_turn:room.current_turn, p_bids:bids });
+      if (error) { btn.disabled=false; btn.textContent='비밀 배치 제출'; return showToast('제출 실패: '+error.message); }
+      showToast('비밀 배치를 제출했습니다.');
+      await refreshOnlineGame();
+      renderOnlineGame();
+    }
+
+    async function resolveOnlineTurn() {
+      try {
+        const room = state.online.game.room;
+        const players = state.online.game.players;
+        const { error: revealError } = await state.online.client.rpc('reveal_game_turn', { p_room_id:state.online.roomId });
+        if (revealError) throw revealError;
+        const { data: bidRows, error: bidError } = await state.online.client.from('game_bids').select('user_id,bids').eq('room_id',state.online.roomId).eq('turn_no',room.current_turn);
+        if (bidError) throw bidError;
+        if (bidRows.length !== players.length) throw new Error('모든 참가자의 배치를 확인하지 못했습니다.');
+        const bidMap = Object.fromEntries(bidRows.map(x=>[x.user_id,x.bids]));
+        const summaries = players.map(p=>({ ...p, bids:bidMap[p.user_id] || Array(8).fill(0), deployed:0, reserve:0, survived:0, landsWon:0, bonus:0 }));
+        summaries.forEach(p=>{p.deployed=p.bids.reduce((a,b)=>a+b,0);p.reserve=Math.max(0,p.troops-p.deployed);});
+        const lands=[];
+        for(let i=0;i<8;i++){
+          const entries=summaries.map(p=>({user_id:p.user_id,name:p.nickname,bid:Number(p.bids[i]||0)})).filter(x=>x.bid>0).sort((a,b)=>b.bid-a.bid);
+          let winner=null,status='empty';
+          if(entries.length===1){winner=entries[0].user_id;status='solo';}
+          else if(entries.length>1){if(entries[0].bid===entries[1].bid)status='tie';else{winner=entries[0].user_id;status='win';}}
+          const total=entries.reduce((a,x)=>a+x.bid,0);
+          entries.forEach(e=>{
+            const other=room.battle_mode==='second'?Math.max(0,...entries.filter(x=>x.user_id!==e.user_id).map(x=>x.bid)):total-e.bid;
+            const survivor=Math.max(0,e.bid-other);
+            const p=summaries.find(x=>x.user_id===e.user_id);p.survived+=survivor;
+          });
+          if(winner){const p=summaries.find(x=>x.user_id===winner);p.landsWon++;}
+          lands.push({landId:i,status,winnerId:winner,winnerName:entries.find(x=>x.user_id===winner)?.name||null,entries});
+        }
+        const finalTurn=room.current_turn>=room.max_turns;
+        summaries.forEach(p=>{
+          const remaining=p.reserve+p.survived;
+          p.bonus=finalTurn?0:Math.floor(remaining/20)*10;
+          p.troopsAfter=finalTurn?remaining:remaining+p.bonus;
+          p.totalLandsAfter=p.total_lands+p.landsWon;
+        });
+        const nextPlayers=summaries.map(p=>({seat:p.seat,name:p.nickname,troops:p.troopsAfter,totalLands:p.totalLandsAfter}));
+        const finalRanking=[...summaries].sort((a,b)=>b.totalLandsAfter-a.totalLandsAfter||b.troopsAfter-a.troopsAfter).map(p=>({name:p.nickname,totalLands:p.totalLandsAfter,troops:p.troopsAfter}));
+        const snapshot={turn:room.current_turn,lands,summaries:summaries.map(p=>({name:p.nickname,seat:p.seat,landsWon:p.landsWon,remaining:p.reserve+p.survived,bonus:p.bonus,troopsAfter:p.troopsAfter,totalLandsAfter:p.totalLandsAfter})),players:nextPlayers,finalRanking};
+        const { error: saveError } = await state.online.client.rpc('publish_game_snapshot',{p_room_id:state.online.roomId,p_snapshot:snapshot,p_finished:finalTurn});
+        if(saveError) throw saveError;
+        await refreshOnlineGame(); renderOnlineGame();
+      } catch(e) { console.error(e); showToast('결과 공개 실패: '+(e.message||'다시 시도해 주세요.')); await refreshOnlineGame(); renderOnlineGame(); }
+    }
+
+    async function nextOnlineTurn() {
+      try {
+        const { error } = await state.online.client.rpc('advance_game_turn',{p_room_id:state.online.roomId});
+        if(error) throw error;
+        await refreshOnlineGame(); renderOnlineGame();
+      } catch(e) { showToast('다음 턴 시작 실패: '+e.message); }
+    }
+
+    function bindLobbyEvents() {
+      const createBtn = document.getElementById('online-create');
+      const joinBtn = document.getElementById('online-join');
+      if (createBtn) createBtn.addEventListener('click', createOnlineRoom);
+      if (joinBtn) joinBtn.addEventListener('click', joinOnlineRoom);
+      const copyBtn = document.getElementById('online-copy-code');
+      if (copyBtn) copyBtn.addEventListener('click', () => copyTextToClipboard(state.online.roomCode || ''));
+      const startBtn = document.getElementById('online-start-game');
+      if (startBtn) startBtn.addEventListener('click', startOnlineGame);
+      const openBtn = document.getElementById('online-open-game');
+      if (openBtn) openBtn.addEventListener('click', openOnlineGame);
+      updateOnlineLobbyUI();
+
+      document.querySelectorAll('[data-player-count]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          SoundFX.unlock();
+          SoundFX.playTick('D5');
+          state.config.playerCount = Number(btn.dataset.playerCount);
+          render();
+        });
+      });
+
+      const slider = document.getElementById('turn-slider');
+      slider.addEventListener('input', (e) => {
+        state.config.maxTurns = Number(e.target.value);
+        render();
+      });
+
+      document.getElementById('turn-minus').addEventListener('click', () => {
+        SoundFX.unlock();
+        SoundFX.playTick('C5');
+        state.config.maxTurns = Math.max(1, state.config.maxTurns - 1);
+        render();
+      });
+
+      document.getElementById('turn-plus').addEventListener('click', () => {
+        SoundFX.unlock();
+        SoundFX.playTick('E5');
+        state.config.maxTurns = Math.min(15, state.config.maxTurns + 1);
+        render();
+      });
+
+      document.querySelectorAll('[data-turn-preset]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          SoundFX.unlock();
+          SoundFX.playTick('G5');
+          state.config.maxTurns = Number(btn.dataset.turnPreset);
+          render();
+        });
+      });
+
+      document.querySelectorAll('[data-battle-mode]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          SoundFX.unlock();
+          SoundFX.playTick('F5');
+          state.config.battleMode = btn.dataset.battleMode;
+          render();
+        });
+      });
+
+      document.querySelectorAll('[data-seat-name]').forEach(input => {
+        input.addEventListener('input', (e) => {
+          const idx = Number(input.dataset.seatName);
+          state.config.seatDraft[idx].name = e.target.value;
+        });
+      });
+
+      document.querySelectorAll('[data-toggle-ai]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          SoundFX.unlock();
+          SoundFX.playTick('A4');
+          const idx = Number(btn.dataset.toggleAi);
+          state.config.seatDraft[idx].isAI = !state.config.seatDraft[idx].isAI;
+          render();
+        });
+      });
+
+      document.getElementById('btn-all-human').addEventListener('click', () => {
+        SoundFX.unlock();
+        SoundFX.playTick('D5');
+        state.config.seatDraft.forEach(s => s.isAI = false);
+        render();
+      });
+
+      document.getElementById('btn-fill-ai').addEventListener('click', () => {
+        SoundFX.unlock();
+        SoundFX.playTick('E5');
+        state.config.seatDraft.forEach((s, i) => {
+          if (i > 0) {
+            s.isAI = true;
+            if (s.name.startsWith('플레이어 ')) {
+              s.name = `AI ${['전술가', '경제학자', '승부사', '전략가'][i - 1]}`;
+            }
+          }
+        });
+        render();
+      });
+
+      document.getElementById('btn-start-game').addEventListener('click', startGame);
+    }
+
+    // -------------------------------------------------------------------------
+    // 화면 B: 프라이버시 가림막 (기기 전달용)
+    // -------------------------------------------------------------------------
+    function renderPrivacy() {
+      const playerId = state.humanQueue[state.queueIndex];
+      const player = state.players.find(p => p.id === playerId);
+      const theme = player.theme;
+      const isLastTurn = state.currentTurn === state.config.maxTurns;
+
+      return `
+      <div class="min-h-[72vh] flex items-center justify-center anim-enter">
+        <div class="board-card-strong rounded-3xl w-full max-w-md p-6 sm:p-8 text-center space-y-6">
+          <!-- 상단 진행 점 표시 -->
+          <div class="space-y-2">
+            <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold ${isLastTurn ? 'bg-rose-100 text-rose-700 border border-rose-200' : 'bg-slate-100 text-slate-600'}">
+              ${isLastTurn ? '🔥 최종 결전 턴!' : `제 ${state.currentTurn}턴 비밀 배치`}
+            </div>
+            <div class="flex items-center justify-center gap-2 pt-1">
+              ${state.humanQueue.map((pid, idx) => {
+                const pl = state.players.find(x => x.id === pid);
+                const done = idx < state.queueIndex;
+                const active = idx === state.queueIndex;
+                return `
+                  <div class="w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold border-2 transition
+                    ${active ? 'scale-110 shadow-md text-white' : done ? 'opacity-40 text-white' : 'bg-slate-100 border-slate-200 text-slate-400'}"
+                    style="${(active || done) ? `background:${pl.theme.hex}; border-color:${pl.theme.dark}` : ''}"
+                    title="${escapeHtml(pl.name)}">
+                    ${done ? '✓' : idx + 1}
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </div>
+
+          <!-- 차례 안내 -->
+          <div class="py-3 space-y-3">
+            <div class="w-20 h-20 rounded-3xl mx-auto flex items-center justify-center text-white text-3xl font-black shadow-lg"
+                 style="background: linear-gradient(135deg, ${theme.hex}, ${theme.dark})">
+              ${player.id === 0 ? '👑' : '🛡️'}
+            </div>
+            <div>
+              <p class="text-xs font-bold text-slate-500 mb-1">다른 사람은 화면을 보지 마세요!</p>
+              <h2 class="text-2xl sm:text-3xl font-black text-slate-900">
+                <span style="color:${theme.hex}">${escapeHtml(player.name)}</span>님 차례
+              </h2>
+            </div>
+
+            <!-- 현재 스탯 요약 -->
+            <div class="grid grid-cols-2 gap-2.5 max-w-xs mx-auto pt-2">
+              <div class="p-3 rounded-2xl bg-[#faf7f1] border border-[#dfd8ca]">
+                <div class="text-[11px] font-bold text-slate-500">배치 가능 병력</div>
+                <div class="font-num text-xl font-black text-slate-900">${player.troops}<span class="text-xs font-bold text-slate-500 ml-0.5">명</span></div>
+              </div>
+              <div class="p-3 rounded-2xl bg-[#faf7f1] border border-[#dfd8ca]">
+                <div class="text-[11px] font-bold text-slate-500">누적 획득 땅</div>
+                <div class="font-num text-xl font-black text-amber-600">${player.totalLands}<span class="text-xs font-bold text-slate-500 ml-0.5">개</span></div>
+              </div>
+            </div>
+          </div>
+
+          <button id="btn-reveal-deploy" type="button" class="game-btn w-full py-4 rounded-2xl text-white font-black text-base shadow-lg"
+            style="background: linear-gradient(180deg, ${theme.hex}, ${theme.dark}); box-shadow: 0 4px 0 rgba(15,23,42,0.28);">
+            ${escapeHtml(player.name)}님, 배치 시작하기 →
+          </button>
+
+          <p class="text-[11px] text-slate-400">
+            남은 순서: ${state.humanQueue.length - state.queueIndex}명 ${state.players.some(p => p.isAI) ? '(AI 배치는 비밀리에 완료됨)' : ''}
+          </p>
+        </div>
+      </div>`;
+    }
+
+    function bindPrivacyEvents() {
+      document.getElementById('btn-reveal-deploy').addEventListener('click', () => {
+        SoundFX.unlock();
+        SoundFX.playTick('G5');
+        enterDeployScreen();
+      });
+    }
+
+    // -------------------------------------------------------------------------
+    // 화면 C: 병력 비밀 배치
+    // -------------------------------------------------------------------------
+    function getDeployStats() {
+      const playerId = state.humanQueue[state.queueIndex];
+      const player = state.players.find(p => p.id === playerId);
+      const deployed = state.currentBids.reduce((a, b) => a + b, 0);
+      const reserve = player.troops - deployed;
+      const isFinalTurn = state.currentTurn === state.config.maxTurns;
+      const guaranteedBonus = isFinalTurn ? 0 : calcBonus(reserve);
+      return { player, deployed, reserve, isFinalTurn, guaranteedBonus };
+    }
+
+    function renderDeploy() {
+      const { player, deployed, reserve, isFinalTurn, guaranteedBonus } = getDeployStats();
+      const theme = player.theme;
+      const hasZeroTroops = player.troops === 0;
+      const rankList = sortByRank(state.players);
+
+      return `
+      <div class="space-y-4 pb-28 anim-enter">
+        <!-- 현재 플레이어 상단 상태 패널 -->
+        <section class="board-card rounded-3xl p-4 sm:p-5 border-t-4" style="border-top-color:${theme.hex}">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div class="flex items-center gap-3 min-w-0">
+              <div class="w-12 h-12 rounded-2xl flex items-center justify-center text-white text-xl font-black shadow-sm shrink-0"
+                   style="background:${theme.hex}">
+                ${player.id === 0 ? '👑' : '🛡️'}
+              </div>
+              <div class="min-w-0">
+                <div class="flex items-center gap-2 flex-wrap">
+                  <h2 class="text-lg sm:text-xl font-black text-slate-900 truncate">${escapeHtml(player.name)}</h2>
+                  <span class="px-2 py-0.5 rounded-full text-[11px] font-bold text-white" style="background:${theme.hex}">${theme.name}</span>
+                  ${isFinalTurn ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-100 text-rose-700 border border-rose-200">🔥 마지막 턴</span>` : ''}
+                </div>
+                <p class="text-xs text-slate-500 mt-0.5">
+                  누적 땅 <strong class="text-amber-700 font-num">${player.totalLands}개</strong> · 8개 땅에 자유롭게 나눠 배치하세요 (다 안 써도 됩니다)
+                </p>
+              </div>
+            </div>
+
+            <!-- 병력 3요약 -->
+            <div class="grid grid-cols-3 gap-2 shrink-0">
+              <div class="px-3 py-2 rounded-xl bg-slate-100 text-center min-w-[72px]">
+                <div class="text-[10px] font-bold text-slate-500">보유</div>
+                <div class="font-num font-black text-base sm:text-lg text-slate-900">${player.troops}</div>
+              </div>
+              <div class="px-3 py-2 rounded-xl text-center min-w-[72px]" style="background:${theme.light}">
+                <div class="text-[10px] font-bold" style="color:${theme.dark}">배치</div>
+                <div id="stat-deployed" class="font-num font-black text-base sm:text-lg" style="color:${theme.hex}">${deployed}</div>
+              </div>
+              <div class="px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-center min-w-[72px]">
+                <div class="text-[10px] font-bold text-emerald-700">예비(남음)</div>
+                <div id="stat-reserve" class="font-num font-black text-base sm:text-lg text-emerald-800">${reserve}</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 증원 힌트 및 현재 순위 미니 바 -->
+          <div class="mt-3 pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div id="bonus-hint" class="font-bold ${isFinalTurn ? 'text-rose-600' : 'text-emerald-700'}">
+              ${isFinalTurn
+                ? '🔥 마지막 턴에는 추가 증원이 없습니다. 모든 병력을 전략적으로 투입하세요!'
+                : `💰 예비 병력(${reserve}명)만 남아도 다음 턴 최소 <span class="font-num text-sm">+${guaranteedBonus}명</span> 증원 보장!`}
+            </div>
+            <div class="flex items-center gap-1.5 flex-wrap">
+              ${rankList.map((pl, r) => `
+                <span class="px-2 py-0.5 rounded-full bg-white border border-slate-200 text-[10px] font-bold flex items-center gap-1">
+                  <span class="w-2 h-2 rounded-full" style="background:${pl.theme.hex}"></span>
+                  ${r + 1}위 ${escapeHtml(pl.name)} <strong class="font-num text-amber-700">${pl.totalLands}</strong>
+                </span>
+              `).join('')}
+            </div>
+          </div>
+        </section>
+
+        <!-- 빠른 배치 유틸리티 바 -->
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="text-xs font-bold text-slate-600 flex items-center gap-1.5">
+            <span>🗺️</span> 8개 영토 배치판 <span class="text-slate-400 font-normal">(숫자를 직접 눌러 입력할 수도 있어요)</span>
+          </div>
+          <div class="flex items-center gap-1.5 flex-wrap">
+            <button id="btn-quick-clear" type="button" class="game-btn px-3 py-1.5 rounded-xl bg-white border border-[#dfd8ca] text-slate-700 text-xs font-bold shadow-xs">초기화(0)</button>
+            <button id="btn-quick-even" type="button" class="game-btn px-3 py-1.5 rounded-xl bg-white border border-[#dfd8ca] text-slate-700 text-xs font-bold shadow-xs">균등 배치</button>
+            <button id="btn-quick-random" type="button" class="game-btn px-3 py-1.5 rounded-xl bg-white border border-[#dfd8ca] text-slate-700 text-xs font-bold shadow-xs">무작위 배치</button>
+          </div>
+        </div>
+
+        ${hasZeroTroops ? `
+          <div class="board-card rounded-3xl p-6 text-center bg-slate-50 border-dashed border-2 border-slate-300">
+            <div class="text-3xl mb-2">🏳️</div>
+            <div class="font-extrabold text-slate-800 text-base">남은 병력이 0명입니다</div>
+            <p class="text-xs text-slate-500 mt-1">이번 턴에는 배치할 수 있는 병력이 없습니다. 아래 [배치 확정] 버튼을 눌러 결과를 확인하세요.</p>
+          </div>
+        ` : ''}
+
+        <!-- 8개 땅 배치 카드 그리드 -->
+        <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-3.5">
+          ${LANDS.map((land, i) => {
+            const val = state.currentBids[i];
+            const pct = player.troops > 0 ? Math.min(100, Math.round((val / player.troops) * 100)) : 0;
+            return `
+            <div class="board-card rounded-2xl p-3.5 flex flex-col gap-2.5 transition ${val > 0 ? 'ring-2' : ''}"
+                 data-land-card="${i}"
+                 style="${val > 0 ? `--tw-ring-color:${theme.hex}55; border-color:${theme.hex}` : ''}">
+              <!-- 땅 헤더 -->
+              <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2 min-w-0">
+                  <div class="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 border"
+                       style="background:${land.bg}; border-color:${land.border}; color:${land.color}">
+                    <div class="w-5 h-5">${land.svg}</div>
+                  </div>
+                  <div class="min-w-0">
+                    <div class="text-xs font-extrabold text-slate-900 truncate">${i + 1}. ${land.name}</div>
+                    <div class="text-[10px] font-medium text-slate-400">${land.tag}</div>
+                  </div>
+                </div>
+                <span data-land-pct="${i}" class="text-[10px] font-num font-bold px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-500">${pct}%</span>
+              </div>
+
+              <!-- 숫자 입력 + -/+ -->
+              <div class="flex items-center gap-1.5">
+                <button type="button" data-adjust="${i}" data-delta="-1"
+                  class="game-btn w-10 h-11 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-black text-lg shrink-0" ${hasZeroTroops ? 'disabled' : ''}>−</button>
+                <input type="number" inputmode="numeric" min="0" max="${player.troops}" value="${val}"
+                  data-bid-input="${i}" ${hasZeroTroops ? 'disabled' : ''}
+                  class="w-full h-11 text-center font-num font-black text-2xl rounded-xl border-2 border-slate-200 focus:border-slate-800 focus:outline-none bg-white text-slate-900">
+                <button type="button" data-adjust="${i}" data-delta="1"
+                  class="game-btn w-10 h-11 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-black text-lg shrink-0" ${hasZeroTroops ? 'disabled' : ''}>+</button>
+              </div>
+
+              <!-- 비율 게이지 -->
+              <div class="h-1.5 rounded-full bg-slate-100 overflow-hidden">
+                <div data-land-bar="${i}" class="h-full rounded-full transition-all duration-150"
+                     style="width:${pct}%; background:${theme.hex}"></div>
+              </div>
+
+              <!-- 빠른 증감 버튼 -->
+              <div class="grid grid-cols-4 gap-1">
+                <button type="button" data-adjust="${i}" data-delta="-10" class="game-btn py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-[11px] font-num font-bold text-slate-600" ${hasZeroTroops ? 'disabled' : ''}>-10</button>
+                <button type="button" data-adjust="${i}" data-delta="5" class="game-btn py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-[11px] font-num font-bold text-slate-700" ${hasZeroTroops ? 'disabled' : ''}>+5</button>
+                <button type="button" data-adjust="${i}" data-delta="10" class="game-btn py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-[11px] font-num font-bold text-slate-700" ${hasZeroTroops ? 'disabled' : ''}>+10</button>
+                <button type="button" data-max="${i}" class="game-btn py-1.5 rounded-lg text-[11px] font-bold text-white" style="background:${theme.hex}" ${hasZeroTroops ? 'disabled' : ''}>MAX</button>
+              </div>
+            </div>`;
+          }).join('')}
+        </section>
+
+        <!-- 하단 고정 확정 바 -->
+        <div class="fixed bottom-0 left-0 right-0 z-20 bg-[#fffdf9]/95 backdrop-blur-md border-t border-[#dfd8ca] shadow-[0_-4px_20px_rgba(30,41,59,0.08)]">
+          <div class="max-w-6xl mx-auto px-3 sm:px-5 py-3 flex items-center justify-between gap-3">
+            <div class="min-w-0">
+              <div class="text-[11px] font-bold text-slate-500">남은 예비 병력</div>
+              <div class="flex items-baseline gap-1.5">
+                <span id="bottom-reserve" class="font-num font-black text-xl sm:text-2xl text-emerald-700">${reserve}명</span>
+                ${!isFinalTurn ? `<span id="bottom-bonus" class="text-[11px] font-bold text-emerald-600">(+${guaranteedBonus})</span>` : ''}
+              </div>
+            </div>
+
+            <button id="btn-submit-bids" type="button"
+              class="game-btn px-6 sm:px-10 py-3.5 rounded-2xl text-white font-black text-sm sm:text-base shadow-lg shrink-0"
+              style="background: linear-gradient(180deg, ${theme.hex}, ${theme.dark}); box-shadow: 0 3px 0 rgba(15,23,42,0.3);">
+              ${state.queueIndex + 1 < state.humanQueue.length ? '비밀 배치 확정 (다음 사람) →' : '배치 확정 & 전투 공개! ⚔️'}
+            </button>
+          </div>
+        </div>
+      </div>`;
+    }
+
+    // 전체 재렌더링 없이 배치 화면 숫자/바만 부드럽게 갱신 (입력 포커스 유지!)
+    function refreshDeployDOM() {
+      const { player, deployed, reserve, isFinalTurn, guaranteedBonus } = getDeployStats();
+      const theme = player.theme;
+
+      document.getElementById('stat-deployed').textContent = deployed;
+      document.getElementById('stat-reserve').textContent = reserve;
+      document.getElementById('bottom-reserve').textContent = `${reserve}명`;
+
+      const bonusEl = document.getElementById('bottom-bonus');
+      if (bonusEl) bonusEl.textContent = `(+${guaranteedBonus})`;
+
+      const hintEl = document.getElementById('bonus-hint');
+      if (hintEl && !isFinalTurn) {
+        hintEl.innerHTML = `💰 예비 병력(${reserve}명)만 남아도 다음 턴 최소 <span class="font-num text-sm">+${guaranteedBonus}명</span> 증원 보장!`;
+      }
+
+      for (let i = 0; i < 8; i++) {
+        const val = state.currentBids[i];
+        const pct = player.troops > 0 ? Math.min(100, Math.round((val / player.troops) * 100)) : 0;
+
+        const input = document.querySelector(`[data-bid-input="${i}"]`);
+        if (input && document.activeElement !== input) input.value = val;
+
+        const pctEl = document.querySelector(`[data-land-pct="${i}"]`);
+        if (pctEl) pctEl.textContent = `${pct}%`;
+
+        const barEl = document.querySelector(`[data-land-bar="${i}"]`);
+        if (barEl) barEl.style.width = `${pct}%`;
+
+        const cardEl = document.querySelector(`[data-land-card="${i}"]`);
+        if (cardEl) {
+          if (val > 0) {
+            cardEl.classList.add('ring-2');
+            cardEl.style.borderColor = theme.hex;
+            cardEl.style.setProperty('--tw-ring-color', `${theme.hex}55`);
+          } else {
+            cardEl.classList.remove('ring-2');
+            cardEl.style.borderColor = '';
+          }
+        }
+      }
+    }
+
+    function setBidValue(landIdx, rawValue) {
+      const { player } = getDeployStats();
+      const otherSum = state.currentBids.reduce((sum, v, i) => i === landIdx ? sum : sum + v, 0);
+      const maxAllowed = Math.max(0, player.troops - otherSum);
+      const next = Math.max(0, Math.min(maxAllowed, Math.floor(Number(rawValue) || 0)));
+      state.currentBids[landIdx] = next;
+      refreshDeployDOM();
+      return next;
+    }
+
+    function bindDeployEvents() {
+      document.querySelectorAll('[data-adjust]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          SoundFX.unlock();
+          const idx = Number(btn.dataset.adjust);
+          const delta = Number(btn.dataset.delta);
+          const prev = state.currentBids[idx];
+          const next = setBidValue(idx, prev + delta);
+          if (next !== prev) SoundFX.playTick(delta > 0 ? 'F5' : 'C5');
+        });
+      });
+
+      document.querySelectorAll('[data-max]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          SoundFX.unlock();
+          const idx = Number(btn.dataset.max);
+          const { player } = getDeployStats();
+          const otherSum = state.currentBids.reduce((sum, v, i) => i === idx ? sum : sum + v, 0);
+          setBidValue(idx, player.troops - otherSum);
+          SoundFX.playTick('A5');
+        });
+      });
+
+      document.querySelectorAll('[data-bid-input]').forEach(input => {
+        input.addEventListener('input', (e) => {
+          const idx = Number(input.dataset.bidInput);
+          const clamped = setBidValue(idx, e.target.value);
+          if (String(clamped) !== e.target.value && e.target.value !== '') {
+            e.target.value = clamped;
+          }
+        });
+        input.addEventListener('blur', (e) => {
+          const idx = Number(input.dataset.bidInput);
+          e.target.value = state.currentBids[idx];
+        });
+      });
+
+      document.getElementById('btn-quick-clear').addEventListener('click', () => {
+        SoundFX.unlock();
+        SoundFX.playTick('B4');
+        state.currentBids = [0, 0, 0, 0, 0, 0, 0, 0];
+        refreshDeployDOM();
+      });
+
+      document.getElementById('btn-quick-even').addEventListener('click', () => {
+        SoundFX.unlock();
+        SoundFX.playTick('E5');
+        const { player } = getDeployStats();
+        const base = Math.floor(player.troops / 8);
+        let rem = player.troops - base * 8;
+        state.currentBids = Array.from({ length: 8 }, () => {
+          const add = rem > 0 ? 1 : 0;
+          rem--;
+          return base + add;
+        });
+        refreshDeployDOM();
+      });
+
+      document.getElementById('btn-quick-random').addEventListener('click', () => {
+        SoundFX.unlock();
+        SoundFX.playTick('G5');
+        const { player } = getDeployStats();
+        const arr = [0, 0, 0, 0, 0, 0, 0, 0];
+        // 무작위로 20~100% 사이 예산 사용
+        const useRatio = 0.4 + Math.random() * 0.6;
+        const budget = Math.floor(player.troops * useRatio);
+        const weights = arr.map(() => Math.random() < 0.25 ? 0 : (0.5 + Math.random() * 2));
+        const sumW = weights.reduce((a, b) => a + b, 0);
+        if (sumW > 0) {
+          let spent = 0;
+          for (let i = 0; i < 8; i++) {
+            const val = Math.floor((budget * weights[i]) / sumW);
+            arr[i] = val;
+            spent += val;
+          }
+          // 남은 1~7명은 첫 활성 땅에 더하기
+          const activeIdx = weights.findIndex(w => w > 0);
+          if (activeIdx >= 0) arr[activeIdx] += Math.max(0, budget - spent);
+        }
+        state.currentBids = arr;
+        refreshDeployDOM();
+      });
+
+      document.getElementById('btn-submit-bids').addEventListener('click', submitCurrentBids);
+    }
+
+    // -------------------------------------------------------------------------
+    // 화면 D: 전투 결과 순차 공개 (Reveal)
+    // -------------------------------------------------------------------------
+    function renderReveal() {
+      const res = state.currentTurnResult;
+      const idx = state.revealIndex;
+      const land = LANDS[idx];
+      const landRes = res.lands[idx];
+      const winner = landRes.winnerId !== null ? state.players.find(p => p.id === landRes.winnerId) : null;
+      const maxBidOnLand = landRes.entries.length > 0 ? landRes.entries[0].bid : 1;
+      const allRevealed = idx >= 7;
+      const isAuto = Boolean(state.autoRevealTimer);
+
+      const statusBadge = {
+        win:   `<span class="px-3 py-1 rounded-full bg-amber-100 text-amber-900 border border-amber-300 text-xs font-extrabold">⚔️ 점령 성공!</span>`,
+        solo:  `<span class="px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300 text-xs font-extrabold">🚩 무혈 입성!</span>`,
+        tie:   `<span class="px-3 py-1 rounded-full bg-rose-100 text-rose-800 border border-rose-300 text-xs font-extrabold">💥 무승부 충돌!</span>`,
+        empty: `<span class="px-3 py-1 rounded-full bg-slate-100 text-slate-600 border border-slate-200 text-xs font-extrabold">🌫️ 미점령 (빈 땅)</span>`
+      }[landRes.status];
+
+      return `
+      <div class="space-y-4 pb-8 anim-enter">
+        <!-- 상단 진행 표시 및 컨트롤 -->
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-lg sm:text-xl font-black text-slate-900">⚔️ ${state.currentTurn}턴 전투 결과 공개</h2>
+            <p class="text-xs text-slate-500">
+              ${state.config.battleMode === 'second' ? '최고 상대 차감: 본인 − 상대 최고 병력 (음수 없음)' : '전체 합 차감: 본인 − 다른 모든 병력 합 (음수 없음)'}
+            </p>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <button id="btn-toggle-auto" type="button"
+              class="game-btn px-3 py-2 rounded-xl text-xs font-bold border shadow-xs
+              ${isAuto ? 'bg-amber-500 text-white border-amber-600' : 'bg-white text-slate-700 border-[#dfd8ca]'}">
+              ${isAuto ? '⏸ 자동 일시정지' : '▶ 자동 공개'}
+            </button>
+            <button id="btn-reveal-all" type="button" class="game-btn px-3 py-2 rounded-xl bg-slate-800 text-white text-xs font-bold shadow-xs">
+              결과 바로 보기
+            </button>
+          </div>
+        </div>
+
+        <!-- 현재 공개 땅 메인 카드 -->
+        <section class="board-card-strong rounded-3xl p-5 sm:p-7 anim-pop" key="${idx}">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[#ece5d7]">
+            <div class="flex items-center gap-3.5">
+              <div class="w-14 h-14 rounded-2xl flex items-center justify-center border-2 shrink-0"
+                   style="background:${land.bg}; border-color:${land.border}; color:${land.color}">
+                <div class="w-8 h-8">${land.svg}</div>
+              </div>
+              <div>
+                <div class="text-xs font-bold text-slate-400">영토 ${idx + 1} / 8 · ${land.tag}</div>
+                <h3 class="text-2xl font-black text-slate-900">${land.name}</h3>
+              </div>
+            </div>
+            <div class="flex items-center gap-2">
+              ${statusBadge}
+            </div>
+          </div>
+
+          <!-- 승자 요약 배너 -->
+          <div class="my-4 p-4 rounded-2xl text-center border"
+               style="${winner
+                 ? `background:${winner.theme.light}; border-color:${winner.theme.border}`
+                 : `background:#f8fafc; border-color:#e2e8f0`}">
+            ${winner ? `
+              <div class="text-xs font-bold mb-1" style="color:${winner.theme.dark}">이 땅의 주인 (+1 땅 획득!)</div>
+              <div class="text-xl sm:text-2xl font-black text-slate-900 flex items-center justify-center gap-2">
+                <span class="px-2.5 py-0.5 rounded-lg text-white text-sm" style="background:${winner.theme.hex}">👑</span>
+                <span style="color:${winner.theme.hex}">${escapeHtml(winner.name)}</span>
+              </div>
+            ` : `
+              <div class="text-base font-extrabold text-slate-600">
+                ${landRes.status === 'tie' ? '공동 1등 충돌로 아무도 땅을 얻지 못했습니다!' : '배치한 플레이어가 없어 빈 땅으로 남았습니다.'}
+              </div>
+            `}
+          </div>
+
+          <!-- 참가자별 병력 바 및 계산식 -->
+          ${landRes.entries.length > 0 ? `
+            <div class="space-y-3">
+              ${landRes.entries.map((e, i) => {
+                const widthPct = Math.max(8, Math.round((e.bid / maxBidOnLand) * 100));
+                return `
+                <div class="p-3 rounded-2xl border transition ${e.isWinner ? 'shadow-sm' : 'bg-slate-50/80'}"
+                     style="${e.isWinner ? `background:${e.theme.light}; border-color:${e.theme.hex}` : 'border-color:#e2e8f0'}">
+                  <div class="flex items-center justify-between gap-2 mb-1.5">
+                    <div class="flex items-center gap-2 min-w-0">
+                      <span class="w-3 h-3 rounded-full shrink-0" style="background:${e.theme.hex}"></span>
+                      <span class="font-extrabold text-sm text-slate-900 truncate">${escapeHtml(e.name)}</span>
+                      ${e.isWinner ? `<span class="text-[10px] font-black px-1.5 py-0.5 rounded bg-amber-400 text-slate-900">승리 +1</span>` : ''}
+                    </div>
+                    <div class="text-xs font-num font-bold text-slate-600 shrink-0">
+                      <span class="text-slate-900 text-sm">${e.bid}</span>
+                      <span class="text-slate-400 mx-0.5">−</span>
+                      <span class="text-rose-500">${e.opponentRef}</span>
+                      <span class="text-slate-400 mx-0.5">=</span>
+                      <span class="px-1.5 py-0.5 rounded-md ${e.survived > 0 ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-500'}">생존 ${e.survived}명</span>
+                    </div>
+                  </div>
+                  <div class="h-3 rounded-full bg-white/90 border border-slate-200 overflow-hidden">
+                    <div class="h-full rounded-full anim-bar" style="width:${widthPct}%; background:${e.theme.hex}; animation-delay:${i * 0.06}s"></div>
+                  </div>
+                </div>`;
+              }).join('')}
+            </div>
+          ` : `
+            <div class="py-6 text-center text-sm text-slate-400 font-medium">이 땅에 배치된 병력이 없습니다.</div>
+          `}
+
+          <!-- 이전 / 다음 네비게이션 -->
+          <div class="mt-6 flex items-center gap-2.5">
+            <button id="btn-prev-land" type="button" ${idx === 0 ? 'disabled' : ''}
+              class="game-btn px-4 py-3.5 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-sm shrink-0">
+              ← 이전
+            </button>
+            ${allRevealed ? `
+              <button id="btn-go-summary" type="button" class="game-btn game-btn-emerald flex-1 py-3.5 rounded-2xl font-black text-sm sm:text-base">
+                턴 정산 및 증원 확인 →
+              </button>
+            ` : `
+              <button id="btn-next-land" type="button" class="game-btn game-btn-primary flex-1 py-3.5 rounded-2xl font-black text-sm sm:text-base">
+                다음 땅 공개 (${idx + 2}/8 · ${LANDS[idx + 1].name}) →
+              </button>
+            `}
+          </div>
+        </section>
+
+        <!-- 8개 땅 미니 현황판 -->
+        <section class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+          ${LANDS.map((l, i) => {
+            const revealed = i <= idx;
+            const lr = res.lands[i];
+            const w = (revealed && lr.winnerId !== null) ? state.players.find(p => p.id === lr.winnerId) : null;
+            const active = i === idx;
+            return `
+              <button type="button" data-jump-land="${i}" ${!revealed ? 'disabled' : ''}
+                class="game-btn text-left p-2.5 rounded-2xl border-2 transition
+                ${active ? 'border-slate-900 bg-white shadow-md scale-[1.02]' : revealed ? 'border-[#dfd8ca] bg-[#fffdf9]' : 'border-dashed border-[#d5ccb8] bg-[#ebe5d9]/60 opacity-65'}">
+                <div class="flex items-center justify-between gap-1 mb-1">
+                  <span class="text-[11px] font-extrabold text-slate-800 truncate">${i + 1}. ${l.name}</span>
+                  ${revealed ? (w ? `<span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${w.theme.hex}"></span>` : `<span class="text-[10px]">—</span>`) : `<span class="text-[10px] font-bold text-slate-400">?</span>`}
+                </div>
+                <div class="text-[11px] font-bold truncate ${w ? '' : 'text-slate-400'}" style="${w ? `color:${w.theme.hex}` : ''}">
+                  ${revealed ? (w ? `👑 ${escapeHtml(w.name)}` : (lr.status === 'tie' ? '💥 무승부' : '빈 땅')) : '공개 대기'}
+                </div>
+              </button>
+            `;
+          }).join('')}
+        </section>
+      </div>`;
+    }
+
+    function bindRevealEvents() {
+      const prevBtn = document.getElementById('btn-prev-land');
+      if (prevBtn) {
+        prevBtn.addEventListener('click', () => {
+          stopAutoReveal();
+          if (state.revealIndex > 0) {
+            state.revealIndex -= 1;
+            render();
+          }
+        });
+      }
+
+      const nextBtn = document.getElementById('btn-next-land');
+      if (nextBtn) {
+        nextBtn.addEventListener('click', () => {
+          stopAutoReveal();
+          if (state.revealIndex < 7) {
+            state.revealIndex += 1;
+            render();
+            playRevealSoundForLand(state.revealIndex);
+          }
+        });
+      }
+
+      const summaryBtn = document.getElementById('btn-go-summary');
+      if (summaryBtn) {
+        summaryBtn.addEventListener('click', goToSummaryScreen);
+      }
+
+      document.getElementById('btn-reveal-all').addEventListener('click', () => {
+        if (state.revealIndex < 7) {
+          stopAutoReveal();
+          state.revealIndex = 7;
+          SoundFX.playWinLand();
+          render();
+        } else {
+          goToSummaryScreen();
+        }
+      });
+
+      document.getElementById('btn-toggle-auto').addEventListener('click', () => {
+        SoundFX.unlock();
+        if (state.autoRevealTimer) {
+          stopAutoReveal();
+          render();
+        } else if (state.revealIndex < 7) {
+          state.autoRevealTimer = setInterval(() => {
+            if (state.revealIndex < 7) {
+              state.revealIndex += 1;
+              render();
+              playRevealSoundForLand(state.revealIndex);
+            } else {
+              stopAutoReveal();
+              render();
+            }
+          }, 1450);
+          render();
+        }
+      });
+
+      document.querySelectorAll('[data-jump-land]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const i = Number(btn.dataset.jumpLand);
+          if (i <= state.revealIndex) {
+            stopAutoReveal();
+            state.revealIndex = i;
+            render();
+          }
+        });
+      });
+    }
+
+    // -------------------------------------------------------------------------
+    // 화면 E: 턴 정산 요약 & 땅 초기화 & 다음 턴 증원
+    // -------------------------------------------------------------------------
+    function renderSummary() {
+      const res = state.currentTurnResult;
+      const isFinal = res.isFinalTurn;
+      const sortedSummaries = [...res.summaries].sort((a, b) => {
+        if (b.totalLandsAfter !== a.totalLandsAfter) return b.totalLandsAfter - a.totalLandsAfter;
+        return b.remaining - a.remaining;
+      });
+
+      return `
+      <div class="space-y-4 pb-8 anim-enter">
+        <!-- 헤더 알림 배너 -->
+        <section class="board-card-strong rounded-3xl p-5 sm:p-6 bg-gradient-to-br from-[#fffdf9] to-[#f4efe4]">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold mb-1.5 ${isFinal ? 'bg-amber-200 text-amber-900' : 'bg-emerald-100 text-emerald-800'}">
+                ${isFinal ? '🏁 모든 턴 종료!' : `✅ ${res.turn}턴 정산 완료`}
+              </div>
+              <h2 class="text-xl sm:text-2xl font-black text-slate-900">
+                ${isFinal ? '최종 결전이 끝났습니다!' : `${res.turn}턴 결과 및 다음 턴 증원`}
+              </h2>
+              <p class="text-xs sm:text-sm text-slate-600 mt-1">
+                ${isFinal
+                  ? '여태까지 모은 땅과 마지막 남은 병력으로 최종 순위를 확인하세요!'
+                  : '이번 턴에 점령한 땅은 <strong>누적 기록</strong>에 저장되었으며, 8개 땅은 다시 빈 상태로 초기화됩니다.'}
+              </p>
+            </div>
+            <button id="btn-next-turn-top" type="button"
+              class="game-btn ${isFinal ? 'game-btn-gold anim-pulse-gold' : 'game-btn-primary'} px-6 py-3.5 rounded-2xl font-black text-sm shrink-0">
+              ${isFinal ? '🏆 최종 우승자 발표!' : `${res.turn + 1}턴 시작하기 →`}
+            </button>
+          </div>
+        </section>
+
+        <!-- 플레이어별 정산 카드 리스트 -->
+        <section class="space-y-2.5">
+          ${sortedSummaries.map((s, idx) => {
+            const rankBadge = idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : `${idx + 1}`;
+            const intervals = Math.floor(s.remaining / 20);
+            return `
+            <div class="board-card rounded-2xl p-4 border-l-4" style="border-left-color:${s.theme.hex}">
+              <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+                <!-- 이름 & 순위 -->
+                <div class="flex items-center gap-3 min-w-0">
+                  <div class="w-9 h-9 rounded-xl bg-slate-100 flex items-center justify-center font-num font-black text-base shrink-0">
+                    ${rankBadge}
+                  </div>
+                  <div class="min-w-0">
+                    <div class="flex items-center gap-1.5 flex-wrap">
+                      <span class="font-black text-base text-slate-900 truncate">${escapeHtml(s.name)}</span>
+                      <span class="px-2 py-0.5 rounded-full text-[10px] font-bold text-white" style="background:${s.theme.hex}">${s.theme.name}</span>
+                    </div>
+                    <div class="text-xs text-slate-500 mt-0.5">
+                      이번 턴 획득 <strong class="font-num text-amber-700">+${s.landsWon}개</strong>
+                      · 누적 총 <strong class="font-num text-slate-900">${s.totalLandsAfter}개</strong>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- 병력 변화 흐름 -->
+                <div class="flex items-center flex-wrap gap-1.5 sm:gap-2 text-xs font-num">
+                  <div class="px-2.5 py-1.5 rounded-xl bg-slate-100 text-slate-600 text-center">
+                    <div class="text-[9px] font-bold text-slate-400">예비</div>
+                    <div class="font-bold">${s.reserve}</div>
+                  </div>
+                  <span class="text-slate-400 font-bold">+</span>
+                  <div class="px-2.5 py-1.5 rounded-xl bg-slate-100 text-slate-600 text-center">
+                    <div class="text-[9px] font-bold text-slate-400">생존</div>
+                    <div class="font-bold">${s.survived}</div>
+                  </div>
+                  <span class="text-slate-400 font-bold">=</span>
+                  <div class="px-2.5 py-1.5 rounded-xl bg-slate-800 text-white text-center">
+                    <div class="text-[9px] font-bold text-slate-300">남은 병력</div>
+                    <div class="font-black text-sm">${s.remaining}</div>
+                  </div>
+
+                  ${!isFinal ? `
+                    <span class="text-emerald-600 font-black">+</span>
+                    <div class="px-2.5 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-center"
+                         title="${s.remaining}명 ÷ 20 = ${intervals}구간 × 10명">
+                      <div class="text-[9px] font-bold text-emerald-600">증원(${intervals}구간)</div>
+                      <div class="font-black text-sm">+${s.bonus}</div>
+                    </div>
+                    <span class="text-slate-400 font-bold">→</span>
+                    <div class="px-3 py-1.5 rounded-xl border-2 text-center"
+                         style="background:${s.theme.light}; border-color:${s.theme.hex}; color:${s.theme.dark}">
+                      <div class="text-[9px] font-bold opacity-80">${res.turn + 1}턴 시작</div>
+                      <div class="font-black text-sm">${s.nextTroops}명</div>
+                    </div>
+                  ` : `
+                    <div class="px-3 py-1.5 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 text-center">
+                      <div class="text-[9px] font-bold text-amber-700">누적 땅</div>
+                      <div class="font-black text-sm">★ ${s.totalLandsAfter}개</div>
+                    </div>
+                  `}
+                </div>
+              </div>
+            </div>`;
+          }).join('')}
+        </section>
+
+        <!-- 이번 턴 8개 땅 주인 한눈에 보기 -->
+        <section class="board-card rounded-3xl p-4 sm:p-5">
+          <h3 class="text-xs font-extrabold text-slate-500 mb-3">🗺️ ${res.turn}턴 8개 땅 점령 결과 (다음 턴 초기화 예정)</h3>
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            ${LANDS.map((l, i) => {
+              const lr = res.lands[i];
+              const w = lr.winnerId !== null ? state.players.find(p => p.id === lr.winnerId) : null;
+              return `
+                <div class="p-2.5 rounded-xl border bg-[#faf7f1] flex items-center justify-between gap-2"
+                     style="${w ? `border-color:${w.theme.border}; background:${w.theme.light}` : 'border-color:#e2e8f0'}">
+                  <div class="min-w-0">
+                    <div class="text-[11px] font-bold text-slate-700 truncate">${i + 1}. ${l.name}</div>
+                    <div class="text-xs font-extrabold truncate" style="${w ? `color:${w.theme.hex}` : 'color:#94a3b8'}">
+                      ${w ? escapeHtml(w.name) : (lr.status === 'tie' ? '무승부' : '빈 땅')}
+                    </div>
+                  </div>
+                  ${w ? `<span class="text-sm shrink-0">👑</span>` : `<span class="text-xs text-slate-300 shrink-0">${lr.status === 'tie' ? '💥' : '—'}</span>`}
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </section>
+
+        <button id="btn-next-turn-bottom" type="button"
+          class="game-btn ${isFinal ? 'game-btn-gold' : 'game-btn-primary'} w-full py-4 rounded-2xl font-black text-base">
+          ${isFinal ? '🏆 최종 우승자 및 그래프 보기' : `땅 초기화하고 ${res.turn + 1}턴 시작하기 →`}
+        </button>
+      </div>`;
+    }
+
+    function bindSummaryEvents() {
+      document.getElementById('btn-next-turn-top').addEventListener('click', () => {
+        SoundFX.unlock();
+        proceedAfterSummary();
+      });
+      document.getElementById('btn-next-turn-bottom').addEventListener('click', () => {
+        SoundFX.unlock();
+        proceedAfterSummary();
+      });
+    }
+
+    // -------------------------------------------------------------------------
+    // 화면 F: 최종 결과 & 우승자 발표 + 성장 그래프
+    // -------------------------------------------------------------------------
+    function renderGameOver() {
+      const ranked = sortByRank(state.players);
+      const top = ranked[0];
+      // 공동 우승자 체크 (누적 땅 수와 최종 병력 수가 모두 같은 경우)
+      const winners = ranked.filter(p => p.totalLands === top.totalLands && p.troops === top.troops);
+      const isJoint = winners.length > 1;
+      const chartSVG = buildProgressSVG(state.chartMode);
+
+      return `
+      <div class="space-y-5 pb-10 anim-enter relative z-10">
+        <!-- 우승자 축하 배너 -->
+        <section class="board-card-strong rounded-3xl p-6 sm:p-8 text-center bg-gradient-to-br from-[#fffbeb] via-[#fffdf9] to-[#fef3c7] border-amber-300 relative overflow-hidden">
+          <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-400 text-slate-900 text-xs font-black mb-3 shadow-sm">
+            🏆 ${state.config.maxTurns}턴 최종 결과
+          </div>
+          <div class="text-5xl mb-2 anim-pop">👑</div>
+          <h2 class="text-2xl sm:text-4xl font-black text-slate-900 tracking-tight">
+            ${isJoint ? `공동 우승!` : `최종 우승: <span style="color:${top.theme.hex}">${escapeHtml(top.name)}</span>`}
+          </h2>
+          ${isJoint ? `
+            <div class="flex items-center justify-center gap-2 flex-wrap mt-2">
+              ${winners.map(w => `<span class="px-3 py-1 rounded-full text-white font-black text-sm shadow-sm" style="background:${w.theme.hex}">${escapeHtml(w.name)}</span>`).join('')}
+            </div>
+          ` : ''}
+          <p class="text-sm sm:text-base text-slate-600 mt-2 font-medium">
+            누적 획득 땅 <strong class="font-num text-amber-700 text-lg">${top.totalLands}개</strong> · 최종 남은 병력 <strong class="font-num text-slate-900 text-lg">${top.troops}명</strong>
+          </p>
+
+          <!-- 액션 버튼 모음 -->
+          <div class="flex flex-wrap items-center justify-center gap-2.5 mt-6">
+            <button id="btn-rematch" type="button" class="game-btn game-btn-gold px-6 py-3 rounded-2xl font-black text-sm">
+              🔄 같은 설정으로 재경기
+            </button>
+            <button id="btn-back-lobby" type="button" class="game-btn game-btn-primary px-6 py-3 rounded-2xl font-black text-sm">
+              ⚙️ 방장 설정으로
+            </button>
+            <button id="btn-copy-result" type="button" class="game-btn px-5 py-3 rounded-2xl bg-white border border-slate-300 text-slate-700 font-bold text-sm shadow-xs">
+              📋 결과 복사
+            </button>
+          </div>
+        </section>
+
+        <!-- 전체 최종 순위표 -->
+        <section class="board-card rounded-3xl p-5 space-y-3">
+          <h3 class="text-base font-extrabold text-slate-900 flex items-center gap-2">
+            <span>🎖️</span> 최종 순위 (1순위: 누적 땅 → 2순위: 최종 병력)
+          </h3>
+          <div class="space-y-2.5">
+            ${ranked.map((p, idx) => {
+              const isTieWin = winners.some(w => w.id === p.id);
+              const badge = isTieWin ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : `${idx + 1}위`;
+              const maxLands = Math.max(1, top.totalLands);
+              const barPct = Math.round((p.totalLands / maxLands) * 100);
+              return `
+              <div class="p-3.5 rounded-2xl border flex flex-col sm:flex-row sm:items-center gap-3 ${isTieWin ? 'bg-amber-50/70 border-amber-300' : 'bg-[#faf7f1] border-[#dfd8ca]'}">
+                <div class="flex items-center gap-3 min-w-0 sm:w-52 shrink-0">
+                  <div class="w-9 h-9 rounded-xl bg-white border border-slate-200 flex items-center justify-center font-num font-black text-base shrink-0">
+                    ${badge}
+                  </div>
+                  <div class="min-w-0">
+                    <div class="font-black text-sm text-slate-900 truncate flex items-center gap-1.5">
+                      <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${p.theme.hex}"></span>
+                      ${escapeHtml(p.name)}
+                    </div>
+                    <div class="text-[11px] font-medium text-slate-500">${p.isAI ? 'AI' : '사람'} · ${p.theme.name} 진영</div>
+                  </div>
+                </div>
+
+                <!-- 땅 획득 바 -->
+                <div class="flex-1 flex items-center gap-2">
+                  <div class="flex-1 h-3 rounded-full bg-white border border-slate-200 overflow-hidden">
+                    <div class="h-full rounded-full anim-bar" style="width:${barPct}%; background:${p.theme.hex}"></div>
+                  </div>
+                </div>
+
+                <!-- 점수 숫자 -->
+                <div class="flex items-center gap-3 shrink-0 justify-end">
+                  <div class="text-right">
+                    <div class="text-[10px] font-bold text-slate-400">누적 땅</div>
+                    <div class="font-num font-black text-lg text-amber-700 leading-none">${p.totalLands}<span class="text-xs ml-0.5">개</span></div>
+                  </div>
+                  <div class="w-px h-7 bg-slate-200"></div>
+                  <div class="text-right min-w-[54px]">
+                    <div class="text-[10px] font-bold text-slate-400">최종 병력</div>
+                    <div class="font-num font-black text-base text-slate-800 leading-none">${p.troops}<span class="text-xs ml-0.5">명</span></div>
+                  </div>
+                </div>
+              </div>`;
+            }).join('')}
+          </div>
+        </section>
+
+        <!-- 턴별 성장 추이 그래프 (SVG) -->
+        <section class="board-card rounded-3xl p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-base font-extrabold text-slate-900 flex items-center gap-2">
+              <span>📈</span> 턴별 추이 그래프
+            </h3>
+            <div class="flex bg-slate-100 p-1 rounded-xl gap-1">
+              <button type="button" data-chart-mode="lands"
+                class="game-btn px-3 py-1 rounded-lg text-xs font-bold ${state.chartMode === 'lands' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500'}">
+                누적 땅 수
+              </button>
+              <button type="button" data-chart-mode="troops"
+                class="game-btn px-3 py-1 rounded-lg text-xs font-bold ${state.chartMode === 'troops' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500'}">
+                턴 종료 병력
+              </button>
+            </div>
+          </div>
+
+          <div class="w-full overflow-x-auto">
+            <div class="min-w-[300px]">${chartSVG}</div>
+          </div>
+
+          <!-- 범례 -->
+          <div class="flex flex-wrap items-center justify-center gap-3 pt-1">
+            ${state.players.map(p => `
+              <div class="flex items-center gap-1.5 text-xs font-bold text-slate-700">
+                <span class="w-3 h-3 rounded-full" style="background:${p.theme.hex}"></span>
+                <span>${escapeHtml(p.name)}</span>
+              </div>
+            `).join('')}
+          </div>
+        </section>
+      </div>`;
+    }
+
+    // 순수 인라인 SVG 꺾은선 그래프 생성
+    function buildProgressSVG(mode) {
+      const w = 640, h = 230;
+      const padL = 42, padR = 20, padT = 20, padB = 34;
+      const plotW = w - padL - padR;
+      const plotH = h - padT - padB;
+      const turnsCount = state.config.maxTurns; // x축: 0(시작) ~ maxTurns
+
+      let maxVal = 1;
+      state.players.forEach(p => {
+        const series = mode === 'lands' ? p.historyLands : p.historyTroops;
+        series.forEach(v => { if (v > maxVal) maxVal = v; });
+      });
+      maxVal = mode === 'lands' ? Math.max(4, maxVal) : Math.max(100, Math.ceil(maxVal / 20) * 20);
+
+      const xOf = (t) => padL + (t / Math.max(1, turnsCount)) * plotW;
+      const yOf = (v) => padT + plotH - (v / maxVal) * plotH;
+
+      // Y축 그리드
+      let gridLines = '';
+      const steps = 4;
+      for (let i = 0; i <= steps; i++) {
+        const val = Math.round((maxVal * i) / steps);
+        const y = yOf(val);
+        gridLines += `
+          <line x1="${padL}" y1="${y}" x2="${w - padR}" y2="${y}" stroke="#e5dfd3" stroke-dasharray="4 4"/>
+          <text x="${padL - 8}" y="${y + 4}" text-anchor="end" fill="#64748b" font-size="11" font-family="Outfit, sans-serif" font-weight="600">${val}</text>
+        `;
+      }
+
+      // X축 라벨
+      let xLabels = '';
+      for (let t = 0; t <= turnsCount; t++) {
+        const x = xOf(t);
+        xLabels += `
+          <text x="${x}" y="${h - 10}" text-anchor="middle" fill="#64748b" font-size="11" font-family="Noto Sans KR, sans-serif" font-weight="700">${t === 0 ? '시작' : `${t}턴`}</text>
+        `;
+      }
+
+      // 각 플레이어 선 & 점
+      const lines = state.players.map(p => {
+        const series = mode === 'lands' ? p.historyLands : p.historyTroops;
+        const pts = series.map((v, t) => `${xOf(t).toFixed(1)},${yOf(v).toFixed(1)}`).join(' ');
+        const circles = series.map((v, t) =>
+          `<circle cx="${xOf(t).toFixed(1)}" cy="${yOf(v).toFixed(1)}" r="4" fill="#fff" stroke="${p.theme.hex}" stroke-width="2.5"/>`
+        ).join('');
+        return `
+          <polyline fill="none" stroke="${p.theme.hex}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" points="${pts}" opacity="0.92"/>
+          ${circles}
+        `;
+      }).join('');
+
+      return `
+        <svg viewBox="0 0 ${w} ${h}" class="w-full h-auto block">
+          ${gridLines}
+          ${xLabels}
+          <line x1="${padL}" y1="${padT}" x2="${padL}" y2="${padT + plotH}" stroke="#cbd5e1" stroke-width="1.5"/>
+          <line x1="${padL}" y1="${padT + plotH}" x2="${w - padR}" y2="${padT + plotH}" stroke="#cbd5e1" stroke-width="1.5"/>
+          ${lines}
+        </svg>`;
+    }
+
+    function bindGameOverEvents() {
+      document.getElementById('btn-rematch').addEventListener('click', startGame);
+      document.getElementById('btn-back-lobby').addEventListener('click', () => {
+        stopConfetti();
+        state.screen = 'lobby';
+        render();
+      });
+
+      document.getElementById('btn-copy-result').addEventListener('click', () => {
+        const ranked = sortByRank(state.players);
+        const modeTxt = state.config.battleMode === 'second' ? '최고 상대 차감' : '전체 합 차감';
+        const lines = [
+          `🏆 [영토 쟁탈전] ${state.config.maxTurns}턴 최종 결과 (${state.players.length}명 · ${modeTxt})`,
+          ...ranked.map((p, i) => `${i + 1}위 ${p.name}: 땅 ${p.totalLands}개 / 최종 병력 ${p.troops}명`)
+        ];
+        copyTextToClipboard(lines.join('\n'));
+      });
+
+      document.querySelectorAll('[data-chart-mode]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.chartMode = btn.dataset.chartMode;
+          render();
+        });
+      });
+    }
+
+    // -------------------------------------------------------------------------
+    // 모달: 턴별 기록 내용 렌더링
+    // -------------------------------------------------------------------------
+    function renderHistoryModalContent() {
+      const container = document.getElementById('history-content');
+      if (state.history.length === 0) {
+        container.innerHTML = `<div class="py-10 text-center text-sm text-slate-400 font-medium">아직 완료된 턴 기록이 없습니다.<br>첫 턴이 끝나면 이곳에 모든 전투 기록이 저장됩니다!</div>`;
+        return;
+      }
+
+      container.innerHTML = [...state.history].reverse().map(turnRes => `
+        <div class="rounded-2xl border border-[#dfd8ca] bg-[#faf7f1] overflow-hidden">
+          <div class="px-4 py-2.5 bg-white border-b border-[#dfd8ca] flex items-center justify-between">
+            <span class="font-extrabold text-sm text-slate-900">제 ${turnRes.turn}턴 기록</span>
+            <span class="text-[11px] font-bold text-slate-500">${turnRes.mode === 'second' ? '최고 상대 차감' : '전체 합 차감'}</span>
+          </div>
+          <div class="p-3 space-y-2.5">
+            <!-- 8개 땅 주인 요약 -->
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+              ${LANDS.map((l, i) => {
+                const lr = turnRes.lands[i];
+                const w = lr.winnerId !== null ? state.players.find(p => p.id === lr.winnerId) : null;
+                return `
+                  <div class="px-2 py-1.5 rounded-lg bg-white border border-slate-200 text-[11px]">
+                    <div class="text-slate-400 font-bold truncate">${i + 1}.${l.name}</div>
+                    <div class="font-extrabold truncate" style="${w ? `color:${w.theme.hex}` : 'color:#94a3b8'}">
+                      ${w ? `${escapeHtml(w.name)} (${lr.entries[0].bid})` : (lr.status === 'tie' ? '무승부' : '빈 땅')}
+                    </div>
+                  </div>`;
+              }).join('')}
+            </div>
+
+            <!-- 플레이어 요약 테이블 -->
+            <div class="overflow-x-auto">
+              <table class="w-full text-xs text-left bg-white rounded-xl overflow-hidden border border-slate-200">
+                <thead class="bg-slate-100 text-slate-600 font-bold">
+                  <tr>
+                    <th class="px-2.5 py-1.5">플레이어</th>
+                    <th class="px-2 py-1.5 text-center">획득/누적</th>
+                    <th class="px-2 py-1.5 text-center">예비+생존</th>
+                    <th class="px-2 py-1.5 text-center">증원</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100 font-num">
+                  ${turnRes.summaries.map(s => `
+                    <tr>
+                      <td class="px-2.5 py-1.5 font-sans font-bold text-slate-800 whitespace-nowrap">
+                        <span class="inline-block w-2 h-2 rounded-full mr-1" style="background:${s.theme.hex}"></span>${escapeHtml(s.name)}
+                      </td>
+                      <td class="px-2 py-1.5 text-center font-bold text-amber-700">+${s.landsWon} / ${s.totalLandsAfter}</td>
+                      <td class="px-2 py-1.5 text-center text-slate-700">${s.reserve}+${s.survived}=<strong>${s.remaining}</strong></td>
+                      <td class="px-2 py-1.5 text-center font-bold text-emerald-600">${turnRes.isFinalTurn ? '종료' : `+${s.bonus}`}</td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    // =========================================================================
+    // 9. 꽃가루 축하 파티클 효과 (반응형 Canvas)
+    // =========================================================================
+    let confettiRAF = null;
+    let confettiParticles = [];
+
+    function resizeConfettiCanvas() {
+      const canvas = document.getElementById('confetti-canvas');
+      if (!canvas) return;
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+    }
+
+    function startConfetti() {
+      const canvas = document.getElementById('confetti-canvas');
+      if (!canvas) return;
+      canvas.classList.remove('hidden');
+      resizeConfettiCanvas();
+
+      const colors = PLAYER_THEMES.map(t => t.hex).concat(['#f59e0b', '#fbbf24']);
+      confettiParticles = Array.from({ length: 85 }, () => ({
+        x: Math.random() * canvas.width,
+        y: Math.random() * -canvas.height,
+        w: 7 + Math.random() * 6,
+        h: 4 + Math.random() * 5,
+        color: colors[Math.floor(Math.random() * colors.length)],
+        vy: 2 + Math.random() * 3.5,
+        vx: (Math.random() - 0.5) * 1.8,
+        angle: Math.random() * Math.PI * 2,
+        spin: (Math.random() - 0.5) * 0.12
+      }));
+
+      const ctx = canvas.getContext('2d');
+      function loop() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        confettiParticles.forEach(p => {
+          p.y += p.vy;
+          p.x += p.vx;
+          p.angle += p.spin;
+          if (p.y > canvas.height + 20) {
+            p.y = -20;
+            p.x = Math.random() * canvas.width;
+          }
+          ctx.save();
+          ctx.translate(p.x, p.y);
+          ctx.rotate(p.angle);
+          ctx.fillStyle = p.color;
+          ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+          ctx.restore();
+        });
+        confettiRAF = requestAnimationFrame(loop);
+      }
+      stopConfetti();
+      canvas.classList.remove('hidden');
+      loop();
+    }
+
+    function stopConfetti() {
+      if (confettiRAF) {
+        cancelAnimationFrame(confettiRAF);
+        confettiRAF = null;
+      }
+      const canvas = document.getElementById('confetti-canvas');
+      if (canvas) {
+        const ctx = canvas.getContext('2d');
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+      }
+    }
+
+    // =========================================================================
+    // 10. 전역 이벤트 바인딩 및 앱 초기화
+    // =========================================================================
+    window.addEventListener('resize', () => {
+      if (state.screen === 'gameover') resizeConfettiCanvas();
+    });
+
+    window.addEventListener('load', () => {
+      // 규칙 모달
+      document.getElementById('btn-rules').addEventListener('click', () => {
+        document.getElementById('modal-rules').classList.remove('hidden');
+      });
+      document.getElementById('close-rules').addEventListener('click', () => {
+        document.getElementById('modal-rules').classList.add('hidden');
+      });
+      document.getElementById('ok-rules').addEventListener('click', () => {
+        document.getElementById('modal-rules').classList.add('hidden');
+      });
+
+      // 기록 모달
+      document.getElementById('btn-history').addEventListener('click', () => {
+        renderHistoryModalContent();
+        document.getElementById('modal-history').classList.remove('hidden');
+      });
+      document.getElementById('close-history').addEventListener('click', () => {
+        document.getElementById('modal-history').classList.add('hidden');
+      });
+
+      // 효과음 토글
+      document.getElementById('btn-sound').addEventListener('click', () => {
+        SoundFX.enabled = !SoundFX.enabled;
+        document.getElementById('icon-sound-on').classList.toggle('hidden', !SoundFX.enabled);
+        document.getElementById('icon-sound-off').classList.toggle('hidden', SoundFX.enabled);
+        if (SoundFX.enabled) {
+          SoundFX.unlock();
+          SoundFX.playTick('G5');
+          showToast('효과음을 켰습니다');
+        } else {
+          showToast('효과음을 껐습니다');
+        }
+      });
+
+      // 로비로 돌아가기
+      document.getElementById('btn-home').addEventListener('click', () => {
+        if (state.screen === 'gameover') {
+          stopConfetti();
+          state.screen = 'lobby';
+          render();
+          return;
+        }
+        openConfirm('로비로 이동', '진행 중인 게임 기록이 초기화되고 방장 설정 화면으로 돌아갑니다. 이동할까요?', () => {
+          stopAutoReveal();
+          stopConfetti();
+          state.screen = 'lobby';
+          render();
+        });
+      });
+
+      // 확인 모달 버튼
+      document.getElementById('confirm-cancel').addEventListener('click', () => {
+        document.getElementById('modal-confirm').classList.add('hidden');
+        state.confirmAction = null;
+      });
+      document.getElementById('confirm-ok').addEventListener('click', () => {
+        document.getElementById('modal-confirm').classList.add('hidden');
+        const fn = state.confirmAction;
+        state.confirmAction = null;
+        if (fn) fn();
+      });
+
+      // 모달 바깥 영역 클릭 시 닫기
+      ['modal-rules', 'modal-history', 'modal-confirm'].forEach(id => {
+        document.getElementById(id).addEventListener('click', (e) => {
+          if (e.target.id === id) {
+            e.target.classList.add('hidden');
+            if (id === 'modal-confirm') state.confirmAction = null;
+          }
+        });
+      });
+
+      // 첫 화면 렌더링
+      render();
+      ensureOnlineClient().catch(err => { console.warn('온라인 서버 연결 대기:', err); const el = document.getElementById('online-status'); if (el) { el.textContent = '연결 확인 필요'; el.className = 'text-[11px] font-bold px-2.5 py-1 rounded-full bg-rose-100 text-rose-700'; } });
+    });
+  </script>
+</body>
+</html>
